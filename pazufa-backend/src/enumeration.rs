@@ -6,7 +6,7 @@ use pazufa_backend_lib::api::{
 };
 use pazufa_models::{self as models, APIScope, EnumerationNames, params};
 use std::sync::Arc;
-use tracing::{error, warn};
+use tracing::{debug, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -38,7 +38,7 @@ async fn enum_delete(
 ) -> DeleteResponse {
     // Authentication
     if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        warn!("Unauthorized access to enum_delete");
+        debug!("Unauthorized access to enum_delete");
         return DeleteResponse::Unauth;
     }
 
@@ -73,7 +73,7 @@ async fn enum_put(
     // Authentication
 
     if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        warn!("Not authorized");
+        debug!("Not authorized");
         return PutResponse::Unauth;
     }
 
@@ -105,7 +105,7 @@ async fn enum_get(
     libmisc::enum_get(api_impl.as_ref(), &path_params, &query_params)
         .await
         .unwrap_or_else(|e| {
-            error!(error = ?e);
+            warn!("{e}");
             ListingGetResponse::Error(e.to_string())
         })
 }

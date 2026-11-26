@@ -9,7 +9,7 @@ use pazufa_models::params::HeaderParams;
 use pazufa_models::{APIKey, APIScope, KeyTag, params};
 use sqlx::PgExecutor;
 use std::sync::Arc;
-use tracing::warn;
+use tracing::{debug, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -77,7 +77,7 @@ async fn auth_post(
     match inner_with_result(api_impl.as_ref(), &Claims(APIScope::KeyAdder, index), &body).await {
         Ok(key) => libauth::AuthPostResponse::KeyCreated(key),
         Err(e) => {
-            warn!("Error in auth_post: {e}");
+            debug!("Error in auth_post: {e}");
             libauth::AuthPostResponse::Error(e.to_string())
         }
     }
@@ -110,7 +110,7 @@ async fn auth_status(
     inner(claims.1, &api_impl.sqlx_db)
         .await
         .unwrap_or_else(|error| {
-            warn!("Could not retrieve Auth Status: {error}");
+            debug!("Could not retrieve Auth Status: {error}");
             libauth::AuthStatusResponse::Error(error.to_string())
         })
 }
@@ -145,7 +145,7 @@ async fn auth_rotate(
     libauth::auth_rotate(Arc::clone(&api_impl).as_ref(), &claims)
         .await
         .unwrap_or_else(|why| {
-            warn!("Error rotating: {why}");
+            debug!("Error rotating: {why}");
             libauth::AuthRotateResponse::Error(why.to_string())
         })
 }
@@ -216,7 +216,6 @@ async fn auth_listing(
             &mut tx,
         )
         .await?;
-        tracing::info!("Listing {} keys", &body.len());
         tx.commit().await?;
         Ok(AuthListingGetResponse::Success {
             body,

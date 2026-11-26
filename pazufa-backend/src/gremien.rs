@@ -6,7 +6,7 @@ use pazufa_backend_lib::api::{
 };
 use pazufa_models::{self as models, APIScope, params};
 use std::sync::Arc;
-use tracing::{error, warn};
+use tracing::{debug, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -35,7 +35,7 @@ async fn gremien_delete_by_param(
 ) -> DeleteResponse {
     // Authentication
     if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        warn!("Unauthorized access to autoren_delete");
+        debug!("Unauthorized access to autoren_delete");
         return DeleteResponse::Unauth;
     }
     let empty_qp = params::GremienDeleteByParamQueryParams {
@@ -44,7 +44,7 @@ async fn gremien_delete_by_param(
         wp: None,
     };
     if query_params == empty_qp {
-        warn!(
+        debug!(
             "You tried to delete all Gremien with an empty filter. This is not possible for safety reasons. Try to give me at least one filter"
         );
         return DeleteResponse::Forbid;
@@ -77,7 +77,7 @@ async fn gremien_put(
     // Authentication
 
     if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        warn!("Not authorized");
+        debug!("Not authorized");
         return PutResponse::Unauth;
     }
 
@@ -105,7 +105,7 @@ async fn gremien_get(
     libmisc::gremien_get(api_impl.as_ref(), &query_params)
         .await
         .unwrap_or_else(|e| {
-            error!(error = ?e);
+            warn!("{e}");
             ListingGetResponse::Error(e.to_string())
         })
 }

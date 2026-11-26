@@ -4,7 +4,7 @@ use pazufa_models::{self as models, RoundTimestamp, params};
 use sqlx::PgTransaction;
 use sqlx::SqlSafeStr;
 use std::collections::{BTreeMap, BTreeSet};
-use tracing::{debug, info, instrument, warn};
+use tracing::{debug, instrument};
 use uuid::Uuid;
 
 // this query tries to resolve all potential unique constraint conflicts
@@ -75,7 +75,7 @@ pub async fn autoren_delete_by_param(
     query_params: &params::AutorenDeleteByParamQueryParams,
 ) -> Result<()> {
     let mut tx = server.sqlx_db.begin().await?;
-    let n_deleted = sqlx::query!(
+    sqlx::query!(
         "DELETE FROM autor a WHERE 
             (a.person IS NULL OR a.person = COALESCE($1, a.person)) AND
             a.organisation = COALESCE($2, a.organisation) AND
@@ -85,13 +85,8 @@ pub async fn autoren_delete_by_param(
         query_params.fach
     )
     .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    .await?;
     tx.commit().await?;
-    info!(target: "obj", "Successfully deleted {} authors matching psn:{:?} org:{:?} fch:{:?}", 
-            n_deleted, query_params.person, query_params.org, query_params.fach);
-
-    info!("Successfully deleted matching authors");
     return Ok(());
 }
 
@@ -106,7 +101,7 @@ pub async fn gremien_delete_by_param(
     query_params: &params::GremienDeleteByParamQueryParams,
 ) -> Result<()> {
     let mut tx = server.sqlx_db.begin().await?;
-    let n_del = sqlx::query!(
+    sqlx::query!(
         "DELETE FROM gremium g WHERE 
             g.name = COALESCE($1, g.name) AND
             g.wp = COALESCE($2, g.wp) AND
@@ -116,13 +111,8 @@ pub async fn gremien_delete_by_param(
         query_params.p.as_ref().map(ToString::to_string)
     )
     .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    .await?;
     tx.commit().await?;
-    info!(target: "obj", "Deleted {} Gremien matching gr:{:?} wp:{:?} pa:{:?}",
-        n_del, query_params.gr, query_params.wp, query_params.p.as_ref().map(ToString::to_string)
-    );
-    info!("Deleted the requested Gremien");
     return Ok(());
 }
 
@@ -139,7 +129,7 @@ pub async fn enum_delete(
     use models::EnumerationNames;
 
     let mut tx = server.sqlx_db.begin().await?;
-    let n_del = match path_params.name {
+    let _n_del = match path_params.name {
         EnumerationNames::Schlagworte => {
             sqlx::query!(
                 "DELETE FROM schlagwort x WHERE x.value = $1",
@@ -181,9 +171,6 @@ pub async fn enum_delete(
     .await?
     .rows_affected();
     tx.commit().await?;
-    info!(target: "obj", "Deleted {} Enumeration Entries from {}", 
-            n_del, path_params.name);
-    info!("Deleted the requested Entries");
     Ok(())
 }
 async fn count_existing_authors(
@@ -272,7 +259,7 @@ where
                         there were more replacement rules than new entries. 
                         An entry must be bound to at most one replacement rule."
                 .to_owned();
-            warn!("{w}");
+            debug!("{w}");
             return Ok(PutReplaceValidation::BadReq(w));
         }
     }
@@ -288,7 +275,7 @@ where
             .cloned()
             .collect();
         if count_existing(tx, &flattened).await? == 0 {
-            info!("All Entries already exist in the database and no replacement entry was found");
+            debug!("All Entries already exist in the database and no replacement entry was found");
             return Ok(PutReplaceValidation::NotMod);
         }
     }
@@ -382,10 +369,9 @@ pub async fn autoren_put(
 
     if body.replacing.is_empty() {
         tx.commit().await?;
-        warn!(target: "obj", "Inserted Authors into the database with no replacements: {:?}",body.objects );
         // if there is nothing to replace, we are done here
-        info!("New authors were introduced into the database");
-        warn!("CAREFUL: HEREBY DANGLING AUTHOR ENTRIES CAN BE CREATED");
+        debug!("New authors were introduced into the database");
+        debug!("CAREFUL: HEREBY DANGLING AUTHOR ENTRIES CAN BE CREATED");
         return Ok(PutResponse::Success);
     }
     // for each replacing autor:
@@ -449,8 +435,6 @@ pub async fn autoren_put(
 
     // return 201Created
     tx.commit().await?;
-    info!("Successful PUT-and-replace was executed");
-    info!(target: "obj", "Inserted Authors into the database with: {:?}, replacing: {:?}", body.objects, body.replacing );
     Ok(PutResponse::Success)
 }
 /// Inserts new Gremium Entries into the database.
@@ -496,9 +480,8 @@ pub async fn gremien_put(
     if body.replacing.is_empty() {
         tx.commit().await?;
         // if there is nothing to replace, we are done here
-        warn!(target: "obj", "Inserted Gremien into the database with no replacements: {:?}", body.objects);
-        info!("New gremien were introduced into the database");
-        warn!("CAREFUL: HEREBY DANGLING GREMIUM ENTRIES CAN BE CREATED");
+        debug!("New gremien were introduced into the database");
+        debug!("CAREFUL: HEREBY DANGLING GREMIUM ENTRIES CAN BE CREATED");
         return Ok(PutResponse::Success);
     }
     // for each replacing gremium:
@@ -551,8 +534,6 @@ pub async fn gremien_put(
     .await?;
 
     tx.commit().await?;
-    info!("Successful PUT-and-replace was executed");
-    info!(target: "obj", "Inserted Gremien into the database with: {:?}, replacing: {:?}", body.objects, body.replacing );
     Ok(PutResponse::Success)
 }
 async fn enum_put_preliminary_checks(
@@ -763,8 +744,6 @@ pub async fn enum_put(
     path_params: &params::EnumPathParams,
     body: &models::ReplacementPutRequest<String>,
 ) -> Result<PutResponse> {
-    tracing::info!("{:?}", path_params);
-
     let mut tx = server.sqlx_db.begin().await?;
 
     let enum_tables: BTreeMap<models::EnumerationNames, &str> = FromIterator::from_iter(
@@ -806,8 +785,7 @@ pub async fn enum_put(
         tx.commit().await?;
         // if there is nothing to replace, we are done here
         // CAREFUL: HERE DANGLING ENUM ENTRIES ARE CREATED
-        warn!(target: "obj", "Inserted Enumeration Entries into the database with no replacements: {:?}", body.objects);
-        warn!(
+        debug!(
             "Inserted Enumeration Entries into db without replacements, these are dangling as of now"
         );
         return Ok(PutResponse::Success);
@@ -817,7 +795,6 @@ pub async fn enum_put(
 
     // return 201Created
     tx.commit().await?;
-    info!(target: "obj", "Inserted Enum into the database with: {:?}, replacing: {:?}", body.objects, body.replacing );
     Ok(thingy)
 }
 
@@ -843,23 +820,17 @@ pub async fn dokument_put_id(
     if let Some(did) = did {
         let dok = crate::db::retrieve::dokument_by_id(did, &mut tx).await?;
         if dok.into_rounded() == body {
-            info!("Dokument was not modified");
+            debug!("Dokument was not modified");
             return Ok(PutResponse::NotMod);
         }
         sqlx::query!("DELETE FROM dokument WHERE api_id = $1", path_params.api_id)
             .execute(&mut *tx)
             .await?;
     }
-    let id =
-        crate::db::insert::insert_dokument(&body, Uuid::nil(), creator_keyidx, &mut tx, server)
-            .await?;
-    let api_id = sqlx::query_scalar!("SELECT api_id FROM dokument WHERE id= $1", id)
-        .fetch_one(&mut *tx)
+    let _ = crate::db::insert::insert_dokument(&body, Uuid::nil(), creator_keyidx, &mut tx, server)
         .await?;
 
     tx.commit().await?;
-    info!(target: "obj", "PUT Dokument {}", api_id);
-    info!("Created or updated successfully");
     return Ok(PutResponse::Success);
 }
 

@@ -14,7 +14,7 @@ use pazufa_models::params::{AuthListingKeytagPathParams, HeaderParams, XAPIKey};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use std::sync::Arc;
-use tracing::{debug, info, instrument, warn};
+use tracing::{debug, info, instrument};
 use utoipa::IntoResponses;
 use utoipa::ToSchema;
 
@@ -68,13 +68,13 @@ impl Claims {
                 }
             };
             if key_hash != incoming_hash {
-                warn!("Hash is not matching");
+                debug!("Hash is not matching");
                 Err(crate::error::DataValidationError::Unauthorized {
                         reason: format!("API Key is not valid. Tag: {}", api_key.keytag()),
                     }.into())
             } else if let Some(deleted_by) = deleted_by {
                 if deleted_by == id {
-                    warn!("API Key was valid but was either rotated or expired");
+                    debug!("API Key was valid but was either rotated or expired");
                     Err(crate::error::DataValidationError::Unauthorized {
                             reason: format!(
                                 "API Key was valid but was either rotated or expired. Tag: {}", api_key.keytag()
@@ -85,7 +85,7 @@ impl Claims {
                         .map(|r| r.keytag)
                         .fetch_one(&server.sqlx_db)
                         .await?;
-                    warn!("Key was deleted by {delkeytag}");
+                    debug!("Key was deleted by {delkeytag}");
                     Err(PazufaError::Validation {
                         source: Box::new(crate::error::DataValidationError::Unauthorized {
                             reason: format!(
@@ -98,7 +98,7 @@ impl Claims {
                 sqlx::query!("UPDATE api_keys SET deleted_by = $1 WHERE id = $1", id)
                     .execute(&server.sqlx_db)
                     .await?;
-                warn!("Key was valid but has expired since last use");
+                debug!("Key was valid but has expired since last use");
                 Err(PazufaError::Validation {
                     source: Box::new(crate::error::DataValidationError::Unauthorized {
                         reason: format!("API Key was valid but has expired. Tag: {}", api_key.keytag()),
@@ -117,7 +117,7 @@ impl Claims {
                 Ok(scope)
             }
         } else {
-            warn!("Key was not found in the database");
+            debug!("Key was not found in the database");
             Err(PazufaError::Validation {
                 source: Box::new(crate::error::DataValidationError::Unauthorized {
                     reason: "API Key was not found in the Database".to_string(),

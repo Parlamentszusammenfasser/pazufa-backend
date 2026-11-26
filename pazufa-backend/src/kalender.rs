@@ -12,7 +12,7 @@ use pazufa_backend_lib::db::retrieve::SitzungFilterParameters;
 use pazufa_models::params::{self, HeaderParams, ListOrder, XScraperId};
 use pazufa_models::{self as models, APIScope};
 use std::sync::Arc;
-use tracing::{info, instrument, warn};
+use tracing::{debug, instrument, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -103,7 +103,7 @@ async fn kal_date_get(
             None,
             None,
         ) else {
-            info!("Date Range too narrow or invalid");
+            debug!("Date Range too narrow or invalid");
             return Ok(SitzungListingResponse::NoContent);
         };
 
@@ -132,7 +132,7 @@ async fn kal_date_get(
     let Ok(ims) =
         params::IfModSince::try_from(headers.get(HeaderName::from_static("if-modified-since")))
     else {
-        warn!("If-mod-since header was malformed");
+        debug!("If-mod-since header was malformed");
         return SitzungListingResponse::BadReq;
     };
 
@@ -188,7 +188,7 @@ async fn kal_get(
             None,
         );
         let Some(result) = result else {
-            warn!(
+            debug!(
                 "Parameters were chosen such that the request is unsatisfiable: {:?}, ims={:?}",
                 query_params, header_params.if_modified_since
             );
@@ -220,7 +220,7 @@ async fn kal_get(
     let Ok(ims) =
         params::IfModSince::try_from(headers.get(HeaderName::from_static("if-modified-since")))
     else {
-        warn!("If-mod-since header was malformed");
+        debug!("If-mod-since header was malformed");
         return SitzungListingResponse::BadReq;
     };
 

@@ -38,8 +38,9 @@ pub async fn create_apikey<'e, KeyGenerator: APIKeyGenerator, E: PgExecutor<'e>>
     .await?;
 
     tracing::info!(
-        "Generated Fresh API Key with Scope: {with_scope} and keytag {}",
-        key.keytag()
+        keytag = key.keytag(),
+        scope = %with_scope,
+        "Generated Fresh API Key"
     );
     Ok(key)
 }

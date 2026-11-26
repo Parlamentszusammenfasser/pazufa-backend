@@ -98,49 +98,6 @@ pub(crate) async fn insert_or_retrieve_autor(
     }
     tracing::trace!("Autor not found");
 
-    let similarity = sqlx::query!(
-        r#"
-        WITH similarities AS (
-            SELECT id, 
-            SIMILARITY(person, $1) as p, 
-            SIMILARITY(organisation, $2) as o, 
-            SIMILARITY(fachgebiet, $3) as f
-            FROM autor a
-        )
-        SELECT a.*, 
-        CASE WHEN s.p IS NOT NULL THEN s.p
-        ELSE s.o END AS "sim!"
-        
-        FROM autor a 
-        INNER JOIN similarities s ON s.id = a.id
-        
-        WHERE 
-        
-        (($1 IS NULL AND a.person IS NULL) OR s.p > 0.66) AND 
-        s.o > 0.66 AND
-        (($3 IS NULL AND a.fachgebiet IS NULL) OR s.f > 0.66)"#,
-        at.person,
-        at.organisation,
-        at.fachgebiet
-    )
-    .map(|r| {
-        (
-            r.sim,
-            models::Autor {
-                fachgebiet: r.fachgebiet,
-                person: r.person,
-                organisation: r.organisation,
-                lobbyregister: r.lobbyregister,
-            },
-        )
-    })
-    .fetch_all(&mut **tx)
-    .await?;
-
-    tracing::info!(
-        target = "obj",
-        "New Autor; Similarity vector: {similarity:?}"
-    );
     let id = sqlx::query_scalar!(
         "INSERT INTO autor(person, organisation, lobbyregister, fachgebiet) 
         VALUES ($1, $2, $3, $4) RETURNING autor.id",

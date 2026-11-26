@@ -9,7 +9,7 @@ use sqlx::Row;
 use sqlx::SqlSafeStr;
 use std::collections::BTreeMap;
 use std::str::FromStr;
-use tracing::{info, instrument};
+use tracing::{debug, instrument};
 
 /// GETs all Dokument Objects given the filtering parameters
 /// # Errors
@@ -104,10 +104,9 @@ pub async fn autoren_get(
     tx.commit().await?;
 
     if output.is_empty() {
-        info!("No matching Authors found");
+        debug!("No matching Authors found");
         return Ok(ListingGetResponse::NoContent);
     }
-    info!("{} Authors found and returned", output.len());
     return Ok(ListingGetResponse::Success {
         body: output,
         prp,
@@ -137,7 +136,7 @@ pub async fn gremien_get(
     .fetch_all(&mut *tx)
     .await?;
     if result.is_empty() {
-        info!("No matching Gremium found");
+        debug!("No matching Gremium found");
         return Ok(ListingGetResponse::NoContent);
     }
     let prp = PaginationResponsePart::new(
@@ -178,7 +177,6 @@ pub async fn gremien_get(
         })
     })
     .collect::<Result<Vec<_>>>()?;
-    info!("{} matching Gremien found and returned", result.len());
     Ok(ListingGetResponse::Success {
         body: result,
         prp,
@@ -246,7 +244,7 @@ pub async fn enum_get(
         return Ok(ListingGetResponse::NoContent);
     }
     if filtered_ids.is_empty() {
-        info!("No matching Enumeration entry found");
+        debug!("No matching Enumeration entry found");
         return Ok(ListingGetResponse::NoContent);
     }
     let select_few: Vec<i32> = filtered_ids.drain(prp.start()..prp.end()).collect();
@@ -265,7 +263,6 @@ pub async fn enum_get(
     .map(|r| r.get(0))
     .fetch_all(&mut *tx)
     .await?;
-    info!("{} matching entries found", values.len());
     return Ok(ListingGetResponse::Success {
         body: values,
         prp,
@@ -291,17 +288,16 @@ pub async fn dokument_get_by_id(
 ) -> Result<GetSingleResponse<models::Dokument>> {
     let mut tx = server.sqlx_db.begin().await?;
     let Some(dbid) = retrieve::dokument_dbid(path_params.api_id, &mut tx).await? else {
-        info!("Not Found");
+        debug!("Not Found");
         return Ok(GetSingleResponse::NotFound);
     };
     let Some(result) =
         retrieve::dokument_by_id_ims(dbid, header_params.if_modified_since, &mut tx).await?
     else {
-        info!("Not Modified");
+        debug!("Not Modified");
         return Ok(GetSingleResponse::NotMod);
     };
     tx.commit().await?;
-    info!("Document found");
     return Ok(GetSingleResponse::Success(Box::new(result)));
 }
 

@@ -12,7 +12,7 @@ use pazufa_backend_lib::api::{
 use pazufa_backend_lib::db::retrieve;
 use pazufa_models::{self as models, APIScope, params};
 use std::sync::Arc;
-use tracing::warn;
+use tracing::{debug, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -123,7 +123,7 @@ async fn s_get(
         let Some(range) = find_applicable_date_range(None, None, None, 
             query_params.since, query_params.until, None,
         ) else {
-            warn!(
+            debug!(
                 "Parameters were chosen such that the request is unsatisfiable: {:?}, ims={:?}",
                 query_params, header_params.if_modified_since
             );
@@ -156,7 +156,7 @@ async fn s_get(
     ) {
         Ok(thing) => thing,
         Err(e) => {
-            warn!("{e}");
+            debug!("{e}");
             return SitzungListingResponse::BadReq;
         }
     };
@@ -198,7 +198,7 @@ async fn s_get_by_id(
     ) {
         Ok(thing) => thing,
         Err(e) => {
-            warn!("{e}");
+            debug!("{e}");
             return GetSingleResponse::BadReq;
         }
     };

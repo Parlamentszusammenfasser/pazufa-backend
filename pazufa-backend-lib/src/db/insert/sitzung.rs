@@ -1,8 +1,10 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
+use crate::utils::tracing::{Action, LoggedObject};
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
 use sqlx::PgTransaction;
+use tracing::info;
 use uuid::Uuid;
 
 /// Inserts a full Sitzung object into the database as new object
@@ -98,10 +100,12 @@ pub async fn insert_sitzung(
     )
     .execute(&mut **tx)
     .await?;
-    tracing::info!(
-        "Neue Sitzung angelegt am {} im Parlament {}",
-        ass.termin,
-        ass.gremium.parlament
+    info!(
+    target: "obj",
+    action = %Action::Create,
+    object = %LoggedObject::Sitzung,
+    api_id = %api_id,
+    scraper_id = %scraper_id
     );
     Ok(id)
 }

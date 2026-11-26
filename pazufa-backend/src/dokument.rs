@@ -12,7 +12,7 @@ use pazufa_models::{
     params,
 };
 use std::sync::Arc;
-use tracing::{error, warn};
+use tracing::{debug, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -52,7 +52,7 @@ async fn dokument_delete_id(
     // Authentication
 
     if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        warn!("Not authorized");
+        debug!("Not authorized");
         return DeleteResponse::Unauth;
     }
 
@@ -85,7 +85,7 @@ async fn dokument_put_id(
 ) -> PutResponse {
     // Authentication
     if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        warn!("Not authorized");
+        debug!("Not authorized");
         return PutResponse::Unauth;
     }
 
@@ -125,7 +125,7 @@ async fn dokumente_get(
     {
         Ok(thing) => thing,
         Err(e) => {
-            warn!("{e}");
+            debug!("{e}");
             return PazufaOrFtmListingResponse::BadReq;
         }
     };
@@ -138,7 +138,7 @@ async fn dokumente_get(
     .await
     .map_or_else(
         |e| {
-            error!(error=?e);
+            warn!("{e}");
             PazufaOrFtmListingResponse::Error(e.to_string())
         },
         |thing| match thing {
@@ -186,14 +186,14 @@ async fn dokument_get_by_id(
     {
         Ok(thing) => thing,
         Err(e) => {
-            warn!("{e}");
+            debug!("{e}");
             return GetSingleResponse::BadReq;
         }
     };
     libmisc::dokument_get_by_id(api_impl.as_ref(), &ims, &path_params)
         .await
         .unwrap_or_else(|e| {
-            error!(error = ?e);
+            warn!("{e}");
             GetSingleResponse::Error(e.to_string())
         })
 }

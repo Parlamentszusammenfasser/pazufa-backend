@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
 use pazufa_models::params::XScraperId;
 use pazufa_models::{self as models, APIScope, RoundTimestamp, params};
-use tracing::{debug, info, instrument, warn};
+use tracing::{debug, instrument};
 use utoipa::IntoResponses;
 use uuid::Uuid;
 
@@ -121,7 +121,7 @@ pub async fn kal_date_put(
             message: "Date::now() out of bounds.".to_string(),
         })?;
     if claims.0 == APIScope::Collector && path_params.datum < last_upd_day {
-        warn!(
+        debug!(
             "Permission not Granted because you are only a collector and {} < {last_upd_day}",
             path_params.datum,
         );
@@ -143,7 +143,7 @@ pub async fn kal_date_put(
         );
     }
     if len == 0 {
-        warn!("Body was empty");
+        debug!("Body was empty");
         return Ok(());
     }
 
@@ -180,8 +180,6 @@ pub async fn kal_date_put(
         insert::insert_sitzung(s, scraper_id.0, claims.1, &mut tx, server).await?;
     }
     tx.commit().await?;
-    info!(target: "obj", "Inserted sitzungen into db: {:?}", body);
-    info!("Inserted {} sessions into the database", body.len());
     Ok(())
 }
 
@@ -208,7 +206,7 @@ pub async fn sid_put(
     if let Some(db_id) = db_id {
         let db_cmpvg = retrieve::sitzung_by_id(db_id, false, &mut tx).await?;
         if db_cmpvg.into_rounded() == st_to_uuiddoks(body).into_rounded() {
-            info!("Sitzung has the same state as the input object");
+            debug!("Sitzung has the same state as the input object");
             return Ok(PutResponse::NotMod);
         }
         delete::delete_sitzung_by_api_id(api_id, &mut *tx).await?;
@@ -217,8 +215,6 @@ pub async fn sid_put(
         insert::insert_sitzung(body, Uuid::nil(), claims.1, &mut tx, server).await?;
     }
     tx.commit().await?;
-    info!(target: "obj", "PUT Sitzung {}", api_id);
-    info!("Successfully PUT session into database");
     Ok(PutResponse::Success)
 }
 
@@ -237,14 +233,14 @@ pub async fn s_get_by_id(
     let api_id = path_params.api_id;
 
     let Some(id) = sitzung_dbid(api_id, &mut tx).await? else {
-        info!("Sitzung does not exist");
+        debug!("Sitzung does not exist");
         return Ok(GetSingleResponse::NotFound);
     };
 
     let Some(mut result) =
         retrieve::sitzung_by_id_ims(id, expand, header_params.if_modified_since, &mut tx).await?
     else {
-        info!(
+        debug!(
             "Success, but not modified since {:?}",
             header_params.if_modified_since
         );
@@ -265,7 +261,6 @@ pub async fn s_get_by_id(
         .fetch_all(&mut *tx)
         .await?;
     }
-    info!("Success");
     Ok(GetSingleResponse::Success(Box::new(result)))
 }
 
@@ -283,15 +278,14 @@ pub async fn get_sitzung_by_parameter(
     let result = retrieve::sitzung_by_parameter(&params, page, per_page, expand, tx).await?;
     let prp = result.0;
     if result.1.is_empty() && params.if_mod_since.is_none() {
-        info!("No Content found matching the date criteria");
+        debug!("No Content found matching the date criteria");
         Ok(SitzungListingResponse::NoContent)
     } else if let Some(ims) = params.if_mod_since
         && result.1.is_empty()
     {
-        info!("No Content found that was modified since {}", ims);
+        debug!("No Content found that was modified since {}", ims);
         Ok(SitzungListingResponse::NotMod)
     } else {
-        info!("Successfully retrieved {} Sitzungen", result.1.len());
         Ok(SitzungListingResponse::Success {
             body: result.1,
             x_total_count: prp.x_total_count as u32,

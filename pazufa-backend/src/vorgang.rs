@@ -10,7 +10,7 @@ use pazufa_models::params::{
 };
 use pazufa_models::{self as models, APIScope, params};
 use std::sync::Arc;
-use tracing::{info, warn};
+use tracing::{debug, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -55,7 +55,7 @@ async fn vorgang_put(
         claims.0,
         APIScope::Collector | APIScope::KeyAdder | APIScope::Admin
     ) {
-        warn!("Not authorized");
+        debug!("Not authorized");
         return PutResponse::Unauth;
     }
 
@@ -90,7 +90,7 @@ async fn vorgang_get(
     let ims = match IfModSince::try_from(headers.get(axum::http::header::IF_MODIFIED_SINCE)) {
         Ok(thing) => thing,
         Err(e) => {
-            warn!("{e}");
+            debug!("{e}");
             return ListingGetResponse::BadReq;
         }
     };
@@ -131,7 +131,7 @@ async fn vorgang_get_by_id(
     let ims = match IfModSince::try_from(headers.get(axum::http::header::IF_MODIFIED_SINCE)) {
         Ok(thing) => thing,
         Err(e) => {
-            warn!("{e}");
+            debug!("{e}");
             return GetSingleResponse::BadReq;
         }
     };
@@ -166,14 +166,12 @@ async fn vorgang_bulk_delete(
 ) -> PutResponse {
     use pazufa_backend_lib::db;
     if !matches!(claims.0, APIScope::Admin | APIScope::KeyAdder) {
-        warn!("Not authorized");
+        debug!("Not authorized");
         return PutResponse::Unauth;
     }
 
     if qparams == VorgangGetQueryParams::default() {
-        const WARN_EMPTY_QUERY: &str =
-            "Bulk delete endpoint called without filters; This is a NO-OP to prevent accidents";
-        tracing::warn!(WARN_EMPTY_QUERY);
+        debug!("Bulk delete endpoint called without filters; This is a NO-OP to prevent accidents");
         return PutResponse::Success;
     }
     let mut tx = match api_impl.sqlx_db.begin().await {
@@ -219,7 +217,7 @@ async fn vorgang_bulk_delete(
         }
     }
     if let Err(e) = tx.commit().await {
-        tracing::warn!("Error committing transaction");
+        tracing::warn!("{e}");
         PutResponse::Error(e.to_string())
     } else {
         PutResponse::Success
@@ -243,7 +241,7 @@ async fn vorgang_delete(
 ) -> DeleteResponse {
     // Authentication
     if !matches!(claims.0, APIScope::Admin | APIScope::KeyAdder) {
-        warn!("Not authorized");
+        debug!("Not authorized");
         return DeleteResponse::Unauth;
     }
 
@@ -253,10 +251,7 @@ async fn vorgang_delete(
     )
     .await
     {
-        Ok(()) => {
-            info!(target: "obj", "Deleted Vorgang {}", path_params.api_id);
-            DeleteResponse::Success
-        }
+        Ok(()) => DeleteResponse::Success,
         Err(e) => {
             warn!("{e}");
             DeleteResponse::Error(e.to_string())
@@ -282,7 +277,7 @@ async fn vorgang_id_put(
 ) -> PutResponse {
     // Authentication
     if !matches!(claims.0, APIScope::Admin | APIScope::KeyAdder) {
-        warn!("Not authorized");
+        debug!("Not authorized");
         return PutResponse::Unauth;
     }
 

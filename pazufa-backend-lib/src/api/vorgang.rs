@@ -6,7 +6,7 @@ use crate::db::{delete, insert, merge, retrieve};
 use crate::error::{DataValidationError, PazufaError};
 use crate::{PazufaServer, Result};
 use pazufa_models::{self as models, APIScope, RoundTimestamp, params};
-use tracing::{debug, info, instrument, warn};
+use tracing::{debug, info, instrument};
 use uuid::Uuid;
 
 /// Inserts a single vorgang, bypassing the merge algorithm.
@@ -41,8 +41,6 @@ pub async fn vorgang_id_put(
     }
     match insert::insert_vorgang(&body, Uuid::nil(), creator_index, &mut tx, server).await {
         Ok(_) => {
-            info!(target: "obj", "PUT by ID Vorgang {}", path_params.api_id);
-            info!("Successful insert or replace");
             tx.commit().await?;
             Ok(PutResponse::Success)
         }
@@ -75,12 +73,9 @@ pub async fn vorgang_put(
 ) -> Result<PutResponse> {
     let rval = merge::execute::run_integration(body, header_params.0, creator_index, server).await;
     match rval {
-        Ok(()) => {
-            info!("Integration Successful");
-            Ok(PutResponse::Success)
-        }
+        Ok(()) => Ok(PutResponse::Success),
         Err(e) => {
-            warn!("Unsuccessful Integration Attempt: {e}");
+            debug!("Unsuccessful Integration Attempt: {e}");
             match &e {
                 PazufaError::Validation { source } => match &(**source) {
                     DataValidationError::Conflict { .. }
@@ -138,7 +133,7 @@ pub async fn vorgang_get_by_id(
     let Some(mut result) =
         retrieve::vorgang_by_id_ims(dbid, expand, header_params.if_modified_since, &mut tx).await?
     else {
-        info!(
+        debug!(
             "Successful Retrieval, was unchanged since {:?}",
             header_params.if_modified_since
         );
@@ -158,7 +153,6 @@ pub async fn vorgang_get_by_id(
         .fetch_all(&mut *tx)
         .await?;
     }
-    info!("Successful retrieval");
     tx.commit().await?;
     Ok(GetSingleResponse::Success(Box::new(result)))
 }
@@ -207,10 +201,10 @@ pub async fn vorgang_get(
         if result.1.is_empty() {
             tx.rollback().await?;
             if let Some(if_modified_since) = header_params.if_modified_since {
-                info!("No modification to result set since {}", if_modified_since);
+                debug!("No modification to result set since {}", if_modified_since);
                 Ok(ListingGetResponse::NotMod)
             } else {
-                info!(
+                debug!(
                     "Parameters did not yield any content: {:?}, ims=None",
                     query_params
                 );
@@ -219,7 +213,7 @@ pub async fn vorgang_get(
         } else {
             tx.commit().await?;
             let (prp, body) = result;
-            info!("{} Objects matched query Parameters", body.len());
+            debug!(len = body.len(), "matching vorgang objects");
             Ok(ListingGetResponse::Success {
                 body,
                 prp,
@@ -228,7 +222,7 @@ pub async fn vorgang_get(
         }
     } else {
         tx.rollback().await?;
-        warn!(
+        debug!(
             "Parameters were chosen such that the request is unsatisfiable: {:?}, ims={:?}",
             query_params, header_params.if_modified_since
         );

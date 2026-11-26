@@ -39,8 +39,7 @@ pub async fn top_by_id(
         final_doks
     } else {
         sqlx::query!(
-            "
-    SELECT d.api_id
+            "SELECT d.api_id
     FROM tops_doks td 
     INNER JOIN dokument d ON td.dok_id = d.id
     WHERE td.top_id = $1
