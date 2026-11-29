@@ -118,7 +118,7 @@ services:
       POSTGRES_DB: pazufa
 
   pazufa-elastic-companion:
-    image: pazufa/elastic-companion:0.1.0
+    image: pazufa/elastic-companion:0.2.0
     restart: unless-stopped
     depends_on:
       - pazufa-database
@@ -145,7 +145,7 @@ services:
       RUST_LOG: "warn,elastic_companion=info"                                         # optional
 
   pazufa-backend:
-    image: pazufa/backend:0.3.6
+    image: pazufa/backend:0.3.7
     restart: unless-stopped
 # use `docker compose up --build` to not use the repository image but build yourself instead
     build:

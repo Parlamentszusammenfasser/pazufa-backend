@@ -120,7 +120,7 @@ FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57
 LABEL org.opencontainers.image.authors="Benedikt Schäfer" \
       org.opencontainers.image.description="Backend for the PaZuFa"
 # backend-label
-LABEL org.opencontainers.image.version="0.3.6"
+LABEL org.opencontainers.image.version="0.3.7"
 
 ENV RUST_LOG=warn,pazufa_backend=info \
     PAZUFA_PORT=8080 \
@@ -142,7 +142,7 @@ FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57
 LABEL org.opencontainers.image.authors="Benedikt Schäfer" \
       org.opencontainers.image.description="Elastic Companion Application to PaZuFa Backend"
 # ec-label
-LABEL org.opencontainers.image.version="0.1.0"
+LABEL org.opencontainers.image.version="0.2.0"
 
 ENV RUST_LOG=warn,elastic_companion=info
 

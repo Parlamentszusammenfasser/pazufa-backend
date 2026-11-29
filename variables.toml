@@ -2,8 +2,8 @@
 # these are used in various locations throughout the project
 [version]
 # this versions pazufa-backend-lib as well as pazufa-backend
-backend="0.3.6"
-elastic-companion="0.1.0"
+backend="0.3.7"
+elastic-companion="0.2.0"
 
 test-dockerfile="1.4.0"
 # this versions the spec itself, as well as pazufa-models
