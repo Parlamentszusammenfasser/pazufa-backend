@@ -73,7 +73,7 @@ pub async fn sync_sitzung(
     es_client: Arc<EsClient>,
     db_pool: Arc<PgPool>,
 ) -> Result<()> {
-    if let Some(ref index_name) = config.index_vorgang {
+    if let Some(ref index_name) = config.index_sitzungen {
         tracing::info!("Indexing Vorgang Objects");
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
         // vorgang fetch join handle
@@ -111,7 +111,7 @@ pub async fn sync_dokument(
     es_client: Arc<EsClient>,
     db_pool: Arc<PgPool>,
 ) -> Result<()> {
-    if let Some(ref index_name) = config.index_vorgang {
+    if let Some(ref index_name) = config.index_documents {
         tracing::info!("Indexing Dokument Objects");
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
         // vorgang fetch join handle
