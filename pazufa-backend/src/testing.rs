@@ -2,9 +2,11 @@
     clippy::disallowed_methods,
     reason = "Database setup and taredown requires use of `sqlx::query` as those cannot be statically verified."
 )]
+use pazufa_backend_lib::utils::status::Statistics;
 use pazufa_backend_lib::utils::tracing::Logging;
 use pazufa_backend_lib::{Configuration, PazufaServer};
 use pazufa_models::auth::Sha256KeyGenerator;
+use pazufa_models::tracks::Tracks;
 use pazufa_models::{APIKey, APIScope};
 use sha256::digest;
 use sqlx::SqlSafeStr;
@@ -97,9 +99,9 @@ impl TestSetup {
         Self {
             name: dbname,
             create_pool,
-            server: Some(PazufaServer::new(
-                pool,
-                Configuration {
+            server: Some(PazufaServer {
+                sqlx_db: pool,
+                config: Configuration {
                     per_object_scraper_log_size: 5,
                     track_path: "tracks.toml".to_owned(),
                     tombstone_warn_limit: 10,
@@ -108,7 +110,9 @@ impl TestSetup {
                     ..Default::default()
                 },
                 logging,
-            )),
+                tracks: Arc::new(Tracks::new("tracks.toml")),
+                statistics: Arc::new(Statistics::new("tracks.toml")),
+            }),
         }
     }
     pub(crate) async fn teardown(&self) {

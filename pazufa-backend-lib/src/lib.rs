@@ -20,9 +20,17 @@ pub mod utils;
 
 pub use crate::api::{LTZFArc, PazufaServer};
 pub use crate::error::{PazufaError, Result};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use std::default::Default;
 use std::fmt::Debug;
+
+#[derive(Clone, Copy, Default, Debug, ValueEnum)]
+pub enum ReplayMode {
+    WriteOut,
+    Standard,
+    #[default]
+    Skip,
+}
 
 #[derive(Parser, Clone, Debug, Default)]
 #[command(author, version, about)]
@@ -111,6 +119,14 @@ pub struct Configuration {
         help = "If you want to log object lifecycle operations(create/delete/merge/...), enter a path"
     )]
     pub object_log_path: Option<String>,
+
+    #[arg(
+        long,
+        env = "PAZUFA_REPLAY_MODE",
+        help = "Determines the Startup mode for running a re-deser check against the existing dataset",
+        default_value = "skip"
+    )]
+    pub replay_mode: ReplayMode,
 
     #[arg(
         long,

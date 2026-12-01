@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vorgang SET degraded = FALSE WHERE api_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9cbaa3933345878949b771553b56082ae9a7b6733cfb4f316d06f557a5702c11"
+}

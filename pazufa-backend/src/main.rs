@@ -5,11 +5,14 @@
 use anyhow::{Context, Result, bail};
 use axum::{extract::DefaultBodyLimit, http::Method, middleware, routing::get};
 use clap::Parser;
-use pazufa_backend_lib::Configuration;
 use pazufa_backend_lib::api::PazufaServer;
+use pazufa_backend_lib::utils::replay;
+use pazufa_backend_lib::utils::status::Statistics;
 use pazufa_backend_lib::utils::telemetry::{HttpMetrics, TelemetryProviders, record_http_metrics};
 use pazufa_backend_lib::utils::{shutdown_signal, tracing::Logging};
+use pazufa_backend_lib::{Configuration, ReplayMode};
 use pazufa_models::auth::{APIKey, Argon2KeyGenerator, generate_salt};
+use pazufa_models::tracks::Tracks;
 use sqlx::{PgTransaction, SqlSafeStr};
 use std::process::exit;
 use std::sync::Arc;
@@ -54,7 +57,7 @@ mod openapi {
     use super::sitzung;
     use super::vorgang;
     use pazufa_backend_lib::utils::status::SPEC_VERSION;
-    use pazufa_models::params::ListOrder;
+    use pazufa_models::params::{DegradationState, ListOrder};
     use utoipa::OpenApi;
     use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
     // initialize OpenAPI
@@ -97,7 +100,7 @@ mod openapi {
          (name= "Authentifizierung",        description= "Endpoints related to API key management"),
          (name= "Miscellaneous",            description= "Endpoints managing objects which cannot exist without a more higher-up object (Documents, Enumeration values etc)")
     ),
-    components(schemas(ListOrder))
+    components(schemas(ListOrder, DegradationState))
 )]
     pub struct PazufAPI;
     struct Security;
@@ -423,6 +426,16 @@ async fn main() -> Result<()> {
             "Unable to start service without a master key. Please provide one via `--keyadder-key` or via PAZUFA_KEYADDER_KEY",
         ));
     };
+    tracing::info!("Connecting to Database...");
+    let sqlx_db = init_db_conn(&config).await?;
+
+    tracing::info!("Parsing Tracks...");
+    let tracks = Tracks::new(&config.track_path);
+
+    tracing::info!("Checking for Version Upgrade...");
+    if !matches!(config.replay_mode, ReplayMode::Skip) {
+        Box::pin(replay::replay_all(config.replay_mode, &tracks, &sqlx_db)).await?;
+    }
 
     tracing::info!("Starting the Initialisation...");
     let listener = TcpListener::bind(format!("{}:{}", config.host, config.port))
@@ -430,7 +443,6 @@ async fn main() -> Result<()> {
         .with_context(|| format!("Tried to bind to {}:{}", config.host, config.port))?;
 
     tracing::debug!("TCP Listener Started");
-    let sqlx_db = init_db_conn(&config).await?;
 
     // Run Key Administrative Functions
 
@@ -439,8 +451,17 @@ async fn main() -> Result<()> {
     initialize_readonly_user(config.read_only_dbpass.clone(), &mut tx).await?;
     tx.commit().await?;
     tracing::debug!("Master Key initialized");
+    tracing::debug!("DB RO User initialized");
 
-    let state = Arc::new(PazufaServer::new(sqlx_db, config, logging));
+    let statistics = Statistics::new(&config.track_path);
+    let state = Arc::new(PazufaServer {
+        sqlx_db,
+        config,
+        logging,
+        statistics: Arc::new(statistics),
+        #[cfg(feature = "track-validation")]
+        tracks: Arc::new(tracks),
+    });
     tracing::debug!("Server State Constructed");
 
     // Init Axum router

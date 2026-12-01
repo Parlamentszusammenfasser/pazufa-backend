@@ -67,6 +67,9 @@ pub enum DataValidationError {
 
     #[snafu(display(""))]
     NumericConversionError { source: std::num::TryFromIntError },
+
+    #[snafu(display("Serialization failed"))]
+    SerializationFailure { source: serde_json::Error },
 }
 error_from!(
     track_validation::TrackValidationError,
@@ -99,6 +102,12 @@ error_from!(
     Validation,
     DataValidationError,
     NumericConversionError
+);
+error_from!(
+    serde_json::Error,
+    Validation,
+    DataValidationError,
+    SerializationFailure
 );
 
 #[derive(Debug, Snafu)]

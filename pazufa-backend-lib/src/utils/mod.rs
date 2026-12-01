@@ -1,6 +1,7 @@
 use tokio::signal;
 
 pub mod notify;
+pub mod replay;
 pub mod status;
 #[cfg(feature = "telemetry")]
 pub mod telemetry;

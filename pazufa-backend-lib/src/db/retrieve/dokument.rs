@@ -142,7 +142,7 @@ pub async fn dokument_by_id(
     id: i32,
     executor: &mut sqlx::PgTransaction<'_>,
 ) -> Result<models::Dokument> {
-    tracing::debug!("Fetching dokument with id {}", id);
+    tracing::trace!("Fetching dokument with id {}", id);
     let rec = sqlx::query!(
         "SELECT d.*, value as typ_value FROM dokument d
         INNER JOIN dokumententyp dt ON dt.id = d.typ

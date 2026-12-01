@@ -242,8 +242,11 @@ mod test {
         http::{Method, Request, StatusCode, header},
         response::Response,
     };
-    use pazufa_backend_lib::{Configuration, PazufaServer, utils::tracing::Logging};
-    use pazufa_models::APIScope;
+    use pazufa_backend_lib::{
+        Configuration, PazufaServer,
+        utils::{status::Statistics, tracing::Logging},
+    };
+    use pazufa_models::{APIScope, tracks::Tracks};
     use std::collections::BTreeSet;
     use std::sync::Arc;
     use tower::ServiceExt;
@@ -287,16 +290,18 @@ mod test {
     /// The router as used in production. The pool only connects when it is used, so requests that
     /// do not get as far as the database can be tested without one.
     fn production_router() -> axum::Router {
-        let server = Arc::new(PazufaServer::new(
-            sqlx::PgPool::connect_lazy("postgres://localhost/unused").expect("valid url"),
-            Configuration {
+        let server = Arc::new(PazufaServer {
+            sqlx_db: sqlx::PgPool::connect_lazy("postgres://localhost/unused").expect("valid url"),
+            config: Configuration {
                 req_limit_interval: 1,
                 req_limit_count: 100,
                 track_path: "tracks.toml".to_owned(),
                 ..Default::default()
             },
-            Logging::new("testing_error.log".into(), None),
-        ));
+            logging: Logging::new("testing_error.log".into(), None),
+            tracks: Tracks::new("tracks.toml").into(),
+            statistics: Statistics::new("tracks.toml").into(),
+        });
         crate::initialize_router(&server).expect("the router is valid")
     }
 

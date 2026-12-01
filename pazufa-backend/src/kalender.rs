@@ -99,13 +99,13 @@ async fn kal_date_get(
 
         let params = SitzungFilterParameters {
             parlament: Some(parlament),
-            gremium_like: None,
             since: dr.since,
             until: dr.until,
             if_mod_since: ims.if_modified_since,
             vgid: None,
             wp: None,
             ord: paginate.order,
+            ..Default::default()
         };
         let mut tx = server.sqlx_db.begin().await?;
         let result = get_sitzung_by_parameter(
@@ -197,6 +197,7 @@ async fn kal_get(
             since: result.since,
             until: result.until,
             ord: paginate.order,
+            ..Default::default()
         };
 
         Ok(get_sitzung_by_parameter(

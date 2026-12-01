@@ -8,11 +8,11 @@
 )]
 
 use std::path::PathBuf;
-
-pub const OBJLOG_TARGET: &str = "obj";
 use strum_macros::IntoStaticStr;
 use tracing::info;
 use tracing_subscriber::{Layer, registry::LookupSpan};
+
+pub const OBJLOG_TARGET: &str = "obj";
 
 #[derive(Clone, Copy, Debug, IntoStaticStr)]
 pub enum Action {

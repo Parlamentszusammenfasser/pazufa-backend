@@ -147,6 +147,7 @@ async fn s_get(
             since: range.since,
             until: range.until,
             vgid: filters.vgid,
+            degraded: filters.degrad_state,
         };
         let mut tx = server.sqlx_db.begin().await?;
         Ok(get_sitzung_by_parameter(

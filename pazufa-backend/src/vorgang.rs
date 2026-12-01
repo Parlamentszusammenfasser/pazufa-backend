@@ -173,6 +173,7 @@ async fn vorgang_bulk_delete(
                 upper_date: filters.until,
                 vgtyp: filters.vgtyp,
                 wp: filters.wp.map(i32::from),
+                degraded: filters.degrad_state,
             },
             &mut *tx,
         )
