@@ -1,6 +1,7 @@
 use tokio::signal;
 
 pub mod notify;
+pub mod replay;
 pub mod status;
 #[cfg(test)]
 pub mod testing;
