@@ -104,7 +104,7 @@ async fn insert_lobbyregister_for_vg(
 ) -> Result<()> {
     for l in lre {
         let aid = super::insert_or_retrieve_autor(&l.organisation, tx).await?;
-        let lrid = sqlx::query!(
+        let lrid = sqlx::query_scalar!(
             "INSERT INTO lobbyregistereintrag(intention, interne_id, organisation, vg_id, link)
             VALUES ($1, $2, $3, $4, $5)
             RETURNING id",
@@ -114,7 +114,6 @@ async fn insert_lobbyregister_for_vg(
             vg_id,
             &l.link
         )
-        .map(|r| r.id)
         .fetch_one(&mut **tx)
         .await?;
         sqlx::query!(
@@ -220,7 +219,7 @@ pub async fn insert(
 
     let obj = "vorgang";
     // master insert
-    let vg_id = sqlx::query!(
+    let vg_id = sqlx::query_scalar!(
         "INSERT INTO vorgang(api_id, titel, kurztitel, verfaend, wahlperiode, typ, ressort)
     VALUES
     ($1, $2, $3, $4, $5, (SELECT id FROM vorgangstyp WHERE value=$6), (SELECT id from ressort WHERE value = $7))
@@ -233,7 +232,6 @@ pub async fn insert(
         server.guard_ts(&vg.typ, vg.api_id, obj),
         vg.ressort.map(|x| x.to_string())
     )
-    .map(|r| r.id)
     .fetch_one(&mut **tx)
     .await?;
     update_scraper_touched_vorgang(
@@ -349,7 +347,7 @@ pub async fn insert_station(
         .into());
     }
     let gr_id = super::insert_or_retrieve_gremium(&stat.gremium, tx).await?;
-    let stat_id = sqlx::query!(
+    let stat_id = sqlx::query_scalar!(
         "INSERT INTO station 
         (api_id, gr_id, link, titel, trojanergefahr, typ, 
         zp_start, vg_id, zp_modifiziert, gremium_isff, tiebreak_ordering)
@@ -370,7 +368,6 @@ pub async fn insert_station(
         stat.gremium_federf,
         stat.meta_tiebreaker.map(i32::from)
     )
-    .map(|r| r.id)
     .fetch_one(&mut **tx)
     .await?;
 

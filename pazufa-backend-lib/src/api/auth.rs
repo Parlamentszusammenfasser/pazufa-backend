@@ -279,7 +279,7 @@ pub async fn auth_rotate(server: &PazufaServer, claims: &Claims) -> Result<AuthR
     let mut vec_data = vec![0; new_salt.len()];
     let salt_bytes: Vec<_> = new_salt.decode_b64(&mut vec_data)?.into();
 
-    let new_id = sqlx::query!(
+    let new_id = sqlx::query_scalar!(
         "INSERT INTO api_keys(key_hash, created_by, expires_at, scope, salt, keytag, algo)
             VALUES
             ($1, $2, $3, 
@@ -294,7 +294,6 @@ pub async fn auth_rotate(server: &PazufaServer, claims: &Claims) -> Result<AuthR
         api_key.keytag(),
         HashAlgorithm::Argon2id.to_string()
     )
-    .map(|r| r.id)
     .fetch_one(&mut *tx)
     .await?;
 

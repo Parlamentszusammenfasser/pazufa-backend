@@ -338,14 +338,13 @@ pub async fn station_by_id(
     executor: &mut sqlx::PgTransaction<'_>,
 ) -> Result<models::Station> {
     let doks = if expand {
-        let doks = sqlx::query!(
+        let doks = sqlx::query_scalar!(
             "SELECT d.id FROM rel_station_dokument rsd
         INNER JOIN dokument d ON d.id = rsd.dok_id
         WHERE rsd.stat_id = $1
         ORDER BY d.link ASC",
             id
         )
-        .map(|r| r.id)
         .fetch_all(&mut **executor)
         .await?;
         let mut final_doks = vec![];
@@ -368,14 +367,13 @@ pub async fn station_by_id(
         .await?
     };
     let stellungnahmen = if expand {
-        let doks = sqlx::query!(
+        let doks = sqlx::query_scalar!(
             "SELECT id FROM rel_station_stln rss 
         INNER JOIN dokument d ON d.id = rss.dok_id 
         WHERE rss.stat_id = $1
         ORDER BY d.link ASC",
             id
         )
-        .map(|r| r.id)
         .fetch_all(&mut **executor)
         .await?;
         let mut final_doks = vec![];

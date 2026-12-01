@@ -202,8 +202,7 @@ pub async fn sid_put(
 ) -> Result<PutResponse> {
     let mut tx = server.sqlx_db.begin().await?;
     let api_id = path_params.api_id;
-    let db_id = sqlx::query!("SELECT id FROM sitzung WHERE api_id = $1", api_id)
-        .map(|x| x.id)
+    let db_id = sqlx::query_scalar!("SELECT id FROM sitzung WHERE api_id = $1", api_id)
         .fetch_optional(&mut *tx)
         .await?;
     if let Some(db_id) = db_id {

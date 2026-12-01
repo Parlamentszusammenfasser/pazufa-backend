@@ -215,8 +215,7 @@ pub(crate) async fn insert_or_merge_dok(
 ) -> Result<Option<i32>> {
     match dok {
         models::DokumentOrApiId::ApiId(uuid) => {
-            let id = sqlx::query!("SELECT id FROM dokument d WHERE d.api_id = $1", uuid)
-                .map(|r| r.id)
+            let id = sqlx::query_scalar!("SELECT id FROM dokument d WHERE d.api_id = $1", uuid)
                 .fetch_optional(&mut **tx)
                 .await?;
             if let Some(id) = id {
@@ -245,11 +244,10 @@ pub(crate) async fn insert_or_merge_dok(
                     Ok(None)
                 }
                 MatchState::Ambiguous(matches) => {
-                    let api_ids = sqlx::query!(
+                    let api_ids = sqlx::query_scalar!(
                         "SELECT api_id FROM dokument WHERE id = ANY($1::int4[])",
                         &matches[..]
                     )
-                    .map(|r| r.api_id)
                     .fetch_all(&mut **tx)
                     .await?;
                     notify_ambiguous_match(&api_ids, &dok, "execute merge station.dokumente")?;
@@ -497,11 +495,10 @@ pub(crate) async fn execute_merge_vorgang(
                 execute_merge_station(stat, statid, scraper_id, collector_key, tx, srv).await?;
             }
             MatchState::Ambiguous(matches) => {
-                let mids = sqlx::query!(
+                let mids = sqlx::query_scalar!(
                     "SELECT api_id FROM station WHERE id = ANY($1::int4[]);",
                     &matches[..]
                 )
-                .map(|r| r.api_id)
                 .fetch_all(&mut **tx)
                 .await?;
                 notify_ambiguous_match(&mids, stat, "exec_merge_vorgang: station matching")?;
@@ -595,8 +592,7 @@ pub(crate) async fn run_integration(
             insert::insert_vorgang(&model, scraper_id, collector_key, &mut tx, server).await?;
         }
         MatchState::ExactlyOne(one) => {
-            let api_id = sqlx::query!("SELECT api_id FROM vorgang WHERE id = $1", one)
-                .map(|r| r.api_id)
+            let api_id = sqlx::query_scalar!("SELECT api_id FROM vorgang WHERE id = $1", one)
                 .fetch_one(&mut *tx)
                 .await?;
             info!(

@@ -64,7 +64,7 @@ pub(crate) async fn insert_or_retrieve_gremium(
         target = "obj",
         "New Gremium; Similarity vector: {similarity:?}"
     );
-    let id = sqlx::query!(
+    let id = sqlx::query_scalar!(
         "INSERT INTO gremium(name, parl, wp, link) VALUES 
         ($1, (SELECT id FROM parlament p WHERE p.value = $2), $3, $4) 
         RETURNING gremium.id",
@@ -73,7 +73,6 @@ pub(crate) async fn insert_or_retrieve_gremium(
         i32::from(gr.wahlperiode),
         gr.link
     )
-    .map(|r| r.id)
     .fetch_one(&mut **tx)
     .await?;
     Ok(id)
@@ -84,14 +83,13 @@ pub(crate) async fn insert_or_retrieve_autor(
     tx: &mut PgTransaction<'_>,
 ) -> Result<i32> {
     tracing::trace!("ior_autor: {at:?}");
-    let eid = sqlx::query!(
+    let eid = sqlx::query_scalar!(
         "SELECT a.id FROM autor a WHERE
         ((a.person IS NULL          AND $1::text IS NULL) OR a.person = $1) AND
         ((a.organisation IS NULL    AND $2::text IS NULL) OR a.organisation = $2)",
         at.person,
         at.organisation
     )
-    .map(|r| r.id)
     .fetch_optional(&mut **tx)
     .await?;
     if let Some(eid) = eid {
@@ -143,7 +141,7 @@ pub(crate) async fn insert_or_retrieve_autor(
         target = "obj",
         "New Autor; Similarity vector: {similarity:?}"
     );
-    let id = sqlx::query!(
+    let id = sqlx::query_scalar!(
         "INSERT INTO autor(person, organisation, lobbyregister, fachgebiet) 
         VALUES ($1, $2, $3, $4) RETURNING autor.id",
         at.person,
@@ -151,7 +149,6 @@ pub(crate) async fn insert_or_retrieve_autor(
         at.lobbyregister,
         at.fachgebiet,
     )
-    .map(|r| r.id)
     .fetch_one(&mut **tx)
     .await?;
     Ok(id)

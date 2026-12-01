@@ -105,11 +105,10 @@ pub async fn insert_dokument(
     match dokument_merge_candidates(dok, &mut **tx, srv).await? {
         MatchState::ExactlyOne(id) => return Ok(id),
         MatchState::Ambiguous(matches) => {
-            let api_ids = sqlx::query!(
+            let api_ids = sqlx::query_scalar!(
                 "SELECT api_id FROM dokument WHERE id = ANY($1::int4[])",
                 &matches[..]
             )
-            .map(|r| r.api_id)
             .fetch_all(&mut **tx)
             .await?;
             tracing::warn!("Ambiguous Document match: {api_ids:?}\n====> all match with\n{dok:?}");
@@ -117,7 +116,7 @@ pub async fn insert_dokument(
         MatchState::NoMatch => {}
     }
     let obj = "Dokument";
-    let did = sqlx::query!(
+    let did = sqlx::query_scalar!(
         "INSERT INTO dokument(api_id, drucksnr, typ, titel, kurztitel, vorwort, 
         volltext, zp_lastmod, link, zp_referenz, zp_created, meinung, subdoc_id)
         VALUES(
@@ -138,7 +137,6 @@ pub async fn insert_dokument(
         dok.meinung.map(i32::from),
         dok.subdoc_id.map(i32::from)
     )
-    .map(|r| r.id)
     .fetch_one(&mut **tx)
     .await?;
     // hash
@@ -213,8 +211,7 @@ pub async fn insert_or_retrieve_dok(
         models::DokumentOrApiId::ApiId(dapi_id) => {
             tracing::trace!("retriv dok");
             Ok(
-                sqlx::query!("SELECT id FROM dokument WHERE api_id = $1", dapi_id)
-                    .map(|r| r.id)
+                sqlx::query_scalar!("SELECT id FROM dokument WHERE api_id = $1", dapi_id)
                     .fetch_one(&mut **tx)
                     .await?,
             )

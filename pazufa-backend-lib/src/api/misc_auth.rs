@@ -366,7 +366,7 @@ pub async fn autoren_put(
         fach.push(&a.fachgebiet);
         lobby.push(&a.lobbyregister);
     }
-    let new_ids = sqlx::query!("
+    let new_ids = sqlx::query_scalar!("
         INSERT INTO autor(person, organisation, fachgebiet, lobbyregister) 
 
         SELECT ps, og, fc, lb FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[]) AS iv(ps, og, fc, lb)
@@ -378,7 +378,6 @@ pub async fn autoren_put(
 
         RETURNING autor.id
         ", &person[..] as &[&Option<String>], &organisation[..] as &[&String], &fach[..] as &[&Option<String>], &lobby[..] as &[&Option<String>])
-        .map(|r| r.id)
         .fetch_all(&mut *tx).await?;
 
     if body.replacing.is_empty() {
@@ -854,8 +853,7 @@ pub async fn dokument_put_id(
     let id =
         crate::db::insert::insert_dokument(&body, Uuid::nil(), creator_keyidx, &mut tx, server)
             .await?;
-    let api_id = sqlx::query!("SELECT api_id FROM dokument WHERE id= $1", id)
-        .map(|r| r.api_id)
+    let api_id = sqlx::query_scalar!("SELECT api_id FROM dokument WHERE id= $1", id)
         .fetch_one(&mut *tx)
         .await?;
 

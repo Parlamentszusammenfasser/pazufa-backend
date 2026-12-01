@@ -20,7 +20,7 @@ pub async fn top_by_id(
         .await?;
     // ds
     let dokumente = if expand {
-        let doks = sqlx::query!(
+        let doks = sqlx::query_scalar!(
             "SELECT d.id
     FROM tops_doks td 
     INNER JOIN dokument d ON td.dok_id = d.id
@@ -28,7 +28,6 @@ pub async fn top_by_id(
     ORDER BY d.link ASC",
             id
         )
-        .map(|r| r.id)
         .fetch_all(&mut **tx)
         .await?;
         let mut final_doks = vec![];
@@ -54,9 +53,8 @@ pub async fn top_by_id(
     };
 
     // vgs
-    let vorgang_id = sqlx::query!(
-        "
-    SELECT DISTINCT(v.api_id) FROM station s    -- alle vorgänge von stationen,
+    let vorgang_id = sqlx::query_scalar!(
+        "SELECT DISTINCT(v.api_id) FROM station s    -- alle vorgänge von stationen,
 INNER JOIN vorgang v ON v.id = s.vg_id
 WHERE
 EXISTS ( 									-- mit denen mindestens ein dokument assoziiert ist, dass hier auftaucht
@@ -71,7 +69,6 @@ EXISTS ( 									-- mit denen mindestens ein dokument assoziiert ist, dass hier
     ORDER BY api_id ASC",
         id
     )
-    .map(|r| r.api_id)
     .fetch_all(&mut **tx)
     .await?;
 
@@ -143,11 +140,10 @@ pub async fn sitzung_by_id(
     .fetch_one(&mut **tx)
     .await?;
     // tops
-    let topids = sqlx::query!(
-        "SELECT * FROM top t WHERE t.sid = $1 ORDER BY titel ASC",
+    let topids = sqlx::query_scalar!(
+        "SELECT t.id FROM top t WHERE t.sid = $1 ORDER BY titel ASC",
         id
     )
-    .map(|r| r.id)
     .fetch_all(&mut **tx)
     .await?;
     let mut tops = vec![];
