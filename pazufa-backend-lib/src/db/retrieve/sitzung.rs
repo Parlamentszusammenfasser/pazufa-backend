@@ -126,6 +126,7 @@ pub async fn sitzung_by_id(
     expand: bool,
     tx: &mut sqlx::PgTransaction<'_>,
 ) -> Result<models::Sitzung> {
+    tracing::trace!("Fetching sitzung with id {}", id);
     let scaffold = sqlx::query!(
         "SELECT a.api_id, a.public, a.termin, p.value as plm, a.link as as_link, a.titel, a.nummer,
         g.name as grname, g.wp, g.link as gr_link FROM sitzung a
@@ -164,14 +165,35 @@ pub async fn sitzung_by_id(
     .fetch_all(&mut **tx)
     .await?;
 
-    let dokumente = sqlx::query!(
-        "SELECT api_id from rel_sitzung_doks rsd
-        INNER JOIN dokument d ON d.id = rsd.did WHERE rsd.sid = $1",
-        id
-    )
-    .map(|r| models::DokumentOrApiId::ApiId(r.api_id))
-    .fetch_all(&mut **tx)
-    .await?;
+    let dokumente = if expand {
+        let doks = sqlx::query_scalar!(
+            "SELECT d.id FROM rel_sitzung_doks rsd
+        INNER JOIN dokument d ON d.id = rsd.did
+        WHERE rsd.sid = $1
+        ORDER BY d.id ASC",
+            id
+        )
+        .fetch_all(&mut **tx)
+        .await?;
+        let mut final_doks = vec![];
+        for d in doks {
+            final_doks.push(models::DokumentOrApiId::Dokument(Box::new(
+                dokument_by_id(d, &mut *tx).await?,
+            )));
+        }
+        final_doks
+    } else {
+        sqlx::query!(
+            "SELECT d.api_id FROM rel_sitzung_doks rsd
+        INNER JOIN dokument d ON d.id = rsd.did
+        WHERE rsd.sid = $1
+        ORDER BY d.id ASC",
+            id
+        )
+        .map(|r| models::DokumentOrApiId::ApiId(r.api_id))
+        .fetch_all(&mut **tx)
+        .await?
+    };
     Ok(models::Sitzung {
         api_id: Some(scaffold.api_id),
         touched_by: vec![],

@@ -6,11 +6,14 @@ use anyhow::{Context, Result, bail};
 use axum::middleware;
 use axum::{extract::DefaultBodyLimit, http::Method, routing::get};
 use clap::Parser;
-use pazufa_backend_lib::Configuration;
 use pazufa_backend_lib::api::PazufaServer;
+use pazufa_backend_lib::utils::replay;
+use pazufa_backend_lib::utils::status::Statistics;
 use pazufa_backend_lib::utils::telemetry::{HttpMetrics, TelemetryGuard, record_http_metrics};
 use pazufa_backend_lib::utils::{shutdown_signal, tracing::Logging};
+use pazufa_backend_lib::{Configuration, ReplayChoice};
 use pazufa_models::auth::{APIKey, Argon2KeyGenerator, generate_salt};
+use pazufa_models::tracks::Tracks;
 use sqlx::{PgTransaction, SqlSafeStr};
 use std::process::exit;
 use std::sync::Arc;
@@ -344,14 +347,14 @@ fn initialize_logging(config: &Configuration, telemetry_guard: &TelemetryGuard) 
         config.object_log_path.as_ref().map(Into::into),
     );
     tracing_subscriber::registry()
-        .with(logging.error_layer())
-        .with(logging.object_log_layer())
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "RUST_LOG=info".into()),
         )
         .with(tracing_subscriber::fmt::layer())
         .with(telemetry_guard.logging_layer_bridge())
+        .with(logging.error_layer())
+        .with(logging.object_log_layer())
         .init();
     logging
 }
@@ -415,6 +418,16 @@ async fn main() -> Result<()> {
             "Unable to start service without a master key. Please provide one via `--keyadder-key` or via PAZUFA_KEYADDER_KEY",
         ));
     };
+    tracing::info!("Connecting to Database...");
+    let sqlx_db = init_db_conn(&config).await?;
+
+    tracing::info!("Parsing Tracks...");
+    let tracks = Tracks::new(&config.track_path);
+
+    tracing::info!("Checking for Version Upgrade...");
+    if !matches!(config.replay, ReplayChoice::Skip) {
+        Box::pin(replay::replay_all(config.replay, &tracks, &sqlx_db)).await?;
+    }
 
     tracing::info!("Starting the Initialisation...");
     let listener = TcpListener::bind(format!("{}:{}", config.host, config.port))
@@ -422,7 +435,6 @@ async fn main() -> Result<()> {
         .with_context(|| format!("Tried to bind to {}:{}", config.host, config.port))?;
 
     tracing::debug!("TCP Listener Started");
-    let sqlx_db = init_db_conn(&config).await?;
 
     // Run Key Administrative Functions
 
@@ -431,8 +443,17 @@ async fn main() -> Result<()> {
     initialize_readonly_user(config.read_only_dbpass.clone(), &mut tx).await?;
     tx.commit().await?;
     tracing::debug!("Master Key initialized");
+    tracing::debug!("DB RO User initialized");
 
-    let state = Arc::new(PazufaServer::new(sqlx_db, config, logging));
+    let statistics = Statistics::new(&config.track_path);
+    let state = Arc::new(PazufaServer {
+        sqlx_db,
+        config,
+        logging,
+        statistics: Arc::new(statistics),
+        #[cfg(feature = "track-validation")]
+        tracks: Arc::new(tracks),
+    });
     tracing::debug!("Server State Constructed");
 
     // Init Axum router

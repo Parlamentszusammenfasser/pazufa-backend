@@ -20,9 +20,17 @@ pub mod utils;
 
 pub use crate::api::{LTZFArc, PazufaServer};
 pub use crate::error::{PazufaError, Result};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use std::default::Default;
 use std::fmt::Debug;
+
+#[derive(Clone, Copy, Default, Debug, ValueEnum)]
+pub enum ReplayChoice {
+    WriteOut,
+    Standard,
+    #[default]
+    Skip,
+}
 
 #[derive(Parser, Clone, Debug, Default)]
 #[command(author, version, about)]
@@ -154,6 +162,8 @@ pub struct Configuration {
         help = "Endpoint to which logs are sent over OTLP tonic. You probably want a otel-collector here to split the different streams to their respective handler."
     )]
     pub logs_otel_endpoint: Option<String>,
+    #[arg(long, help = "Force or ", default_value = "skip")]
+    pub replay: ReplayChoice,
 }
 impl Configuration {
     pub const PUBLIC_URL_DEFAULT: &str = "http://localhost:80";
