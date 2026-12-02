@@ -4,7 +4,6 @@ pub mod vorgang;
 
 use super::KeyIndex;
 use crate::Result;
-use crate::error::PazufaError;
 pub use dokument::{insert_dokument, insert_or_retrieve_dok, insert_schlagworte_of_dok};
 use pazufa_models as models;
 pub use sitzung::insert_sitzung;
@@ -47,11 +46,7 @@ pub(crate) async fn insert_or_retrieve_gremium(
             models::Gremium {
                 link: r.link,
                 parlament: gr.parlament,
-                wahlperiode: u16::try_from(r.wp).map_err(|e| PazufaError::Other {
-                    message: format!(
-                        "Failed to convert wahlperiode to u32 as the value is negative: {e}"
-                    ),
-                })?,
+                wahlperiode: u16::try_from(r.wp)?,
                 name: r.name,
             },
         ))

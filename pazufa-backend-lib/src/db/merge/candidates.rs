@@ -1,9 +1,7 @@
-use crate::PazufaServer;
-use crate::Result;
 use crate::db::merge::MatchState;
 use crate::db::retrieve;
 use crate::error::DataValidationError;
-use crate::error::PazufaError;
+use crate::{PazufaServer, Result};
 use pazufa_models as models;
 use pazufa_models::enumerations::HashStrategy;
 #[cfg(feature = "track-validation")]
@@ -37,9 +35,7 @@ pub(crate) async fn vorgang_merge_candidates(
         .collect();
     let parls: Vec<_> = parls.iter().map(ToString::to_string).collect();
 
-    let statlen = i32::try_from(model.stationen.len()).map_err(|e| PazufaError::Other {
-        message: format!("value was unable to be converted to i32: {e}"),
-    })?;
+    let statlen = i32::try_from(model.stationen.len())?;
     let (vgtyp_str, vgtyp_cls) = pazufa_models::tracks::vgtyp_classes();
     let result = sqlx::query!(
         "WITH 
@@ -116,11 +112,7 @@ pub(crate) async fn vorgang_merge_candidates(
         &vgtyp_str[..], &vgtyp_cls[..]
     ).fetch_all(executor).await?;
 
-    tracing::debug!(
-        "Found {} matches for Vorgang with api_id: {}",
-        result.len(),
-        model.api_id
-    );
+    tracing::debug!(count = %result.len(),api_id = %model.api_id,"Matches found for Vorgang");
 
     Ok(match result.len() {
         0 => MatchState::NoMatch,

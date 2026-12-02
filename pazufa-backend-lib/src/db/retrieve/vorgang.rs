@@ -312,9 +312,7 @@ pub async fn vorgang_by_id(
         api_id: pre_vg.api_id,
         titel: pre_vg.titel,
         kurztitel: pre_vg.kurztitel,
-        wahlperiode: u16::try_from(pre_vg.wahlperiode).map_err(|e| PazufaError::Other {
-            message: format!("Failed to convert vorgang wahlperiode as it is negative: {e}"),
-        })?,
+        wahlperiode: u16::try_from(pre_vg.wahlperiode)?,
         schlagworte,
         verfassungsaendernd: pre_vg.verfaend,
         typ: models::Vorgangstyp::from_str(pre_vg.value.as_str())
@@ -421,9 +419,7 @@ pub async fn station_by_id(
     .map(|x| {
         Result::<models::Gremium>::Ok(models::Gremium {
             name: x.name,
-            wahlperiode: u16::try_from(x.wp).map_err(|e| PazufaError::Other {
-                message: format!("Failed to convert gremium wahlperiode as it is negative: {e}"),
-            })?,
+            wahlperiode: u16::try_from(x.wp)?,
             parlament: models::Parlament::from_str(&x.value).map_err(|_e| PazufaError::Other {
                 message: format!("Invalid parliament in database: {}", x.value),
             })?,
@@ -432,23 +428,9 @@ pub async fn station_by_id(
     })
     .fetch_one(&mut **executor)
     .await??;
-    let trojanergefahr = temp_stat
-        .trojanergefahr
-        .map(|x| {
-            u8::try_from(x).map_err(|e| PazufaError::Other {
-                message: format!("Failed to convert station trojanergefahr to u8: {e}"),
-            })
-        })
-        .transpose()?;
+    let trojanergefahr = temp_stat.trojanergefahr.map(u8::try_from).transpose()?;
 
-    let meta_tiebreaker = temp_stat
-        .tiebreak_ordering
-        .map(|x| {
-            u16::try_from(x).map_err(|e| PazufaError::Other {
-                message: format!("Failed to convert station trojanergefahr to u8: {e}"),
-            })
-        })
-        .transpose()?;
+    let meta_tiebreaker = temp_stat.tiebreak_ordering.map(u16::try_from).transpose()?;
 
     Ok(models::Station {
         touched_by: vec![],
@@ -484,15 +466,7 @@ pub async fn vorgang_by_parameter(
     executor: &mut sqlx::PgTransaction<'_>,
 ) -> Result<(PaginationResponsePart, Vec<models::Vorgang>)> {
     let mut vg_list = vorgang_fetch_dbids(params, &mut **executor).await?;
-    let prp = PaginationResponsePart::new(
-        u32::try_from(vg_list.len()).map_err(|e| PazufaError::Other {
-            message: format!(
-                "Result length cannot be converted to i32, as it exceed i32::MAX: {e}"
-            ),
-        })?,
-        page,
-        per_page,
-    );
+    let prp = PaginationResponsePart::new(u32::try_from(vg_list.len())?, page, per_page);
 
     // if the list is empty, or prp clamped the page
     // to the existing data, just send an empty vector back

@@ -72,9 +72,7 @@ EXISTS ( 									-- mit denen mindestens ein dokument assoziiert ist, dass hier
     .await?;
 
     Ok(models::Top {
-        nummer: u16::try_from(scaffold.nummer).map_err(|e| PazufaError::Other {
-            message: format!("Failed to convert top number to u32 as it is negative: {e}"),
-        })?,
+        nummer: u16::try_from(scaffold.nummer)?,
         titel: scaffold.titel,
         dokumente,
         vorgang_id,
@@ -177,20 +175,14 @@ pub async fn sitzung_by_id(
     Ok(models::Sitzung {
         api_id: Some(scaffold.api_id),
         touched_by: vec![],
-        nummer: u16::try_from(scaffold.nummer).map_err(|e| PazufaError::Other {
-            message: format!("Failed to convert sitzung number to u32 as it is negative: {e}"),
-        })?,
+        nummer: u16::try_from(scaffold.nummer)?,
         titel: scaffold.titel,
         public: scaffold.public,
         termin: scaffold.termin,
         gremium: models::Gremium {
             name: scaffold.grname,
             link: scaffold.gr_link,
-            wahlperiode: u16::try_from(scaffold.wp).map_err(|e| PazufaError::Other {
-                message: format!(
-                    "Failed to convert gremium wahlperiode to u32 as it is negative: {e}"
-                ),
-            })?,
+            wahlperiode: u16::try_from(scaffold.wp)?,
             parlament: models::Parlament::from_str(&scaffold.plm).map_err(|_e| {
                 PazufaError::Other {
                     message: format!("Invalid parliament in database: {}", scaffold.plm),
@@ -272,15 +264,7 @@ ORDER BY
     if params.ord == ListOrder::Descending {
         as_list.reverse();
     }
-    let prp = PaginationResponsePart::new(
-        u32::try_from(as_list.len()).map_err(|e| PazufaError::Other {
-            message: format!(
-                "Result length cannot be converted to i32, as it exceed i32::MAX: {e}"
-            ),
-        })?,
-        page,
-        per_page,
-    );
+    let prp = PaginationResponsePart::new(u32::try_from(as_list.len())?, page, per_page);
     if let Some(p) = page
         && p > prp.x_page
     {

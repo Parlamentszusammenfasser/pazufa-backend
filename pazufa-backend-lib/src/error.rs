@@ -67,6 +67,9 @@ pub enum DataValidationError {
 
     #[snafu(display(""))]
     QueryParametersNotSatisfied,
+
+    #[snafu(display(""))]
+    NumericConversionError { source: std::num::TryFromIntError },
 }
 error_from!(
     track_validation::TrackValidationError,
@@ -93,6 +96,12 @@ error_from!(
     Validation,
     DataValidationError,
     Base64Decode
+);
+error_from!(
+    std::num::TryFromIntError,
+    Validation,
+    DataValidationError,
+    NumericConversionError
 );
 
 #[derive(Debug, Snafu)]

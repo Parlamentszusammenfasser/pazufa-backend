@@ -1,5 +1,5 @@
 use super::PutResponse;
-use crate::{PazufaError, PazufaServer, Result};
+use crate::{PazufaServer, Result};
 use pazufa_models::{self as models, RoundTimestamp, params};
 use sqlx::PgTransaction;
 use sqlx::SqlSafeStr;
@@ -197,9 +197,7 @@ async fn count_existing_authors(
     .fetch_one(&mut **tx)
     .await?
     .unwrap_or_default();
-    usize::try_from(existing_obj_cnt).map_err(|e| PazufaError::Other {
-        message: format!("Failed to convert object count to usize: {e}"),
-    })
+    Ok(usize::try_from(existing_obj_cnt)?)
 }
 async fn count_existing_gremien(
     tx: &mut sqlx::PgTransaction<'_>,
@@ -227,9 +225,7 @@ async fn count_existing_gremien(
         ", &names[..], &pvalues[..], &wps[..], &links[..] as &[Option<String>])
         .fetch_one(&mut **tx).await?.unwrap_or_default();
 
-    usize::try_from(existing_obj_cnt).map_err(|e| PazufaError::Other {
-        message: format!("Failed to convert object count to usize: {e}"),
-    })
+    Ok(usize::try_from(existing_obj_cnt)?)
 }
 enum PutReplaceValidation {
     NotMod,
@@ -570,9 +566,7 @@ async fn enum_put_preliminary_checks(
     .bind(&body.objects[..])
     .fetch_one(&mut **tx)
     .await?;
-    let present = usize::try_from(present).map_err(|e| PazufaError::Other {
-        message: format!("Error converting expected object count: {e}"),
-    })?;
+    let present = usize::try_from(present)?;
 
     if present == body.objects.len() {
         // flatten the replacement objects and check for existence

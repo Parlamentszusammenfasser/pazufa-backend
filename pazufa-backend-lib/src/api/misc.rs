@@ -73,9 +73,7 @@ pub async fn autoren_get(
     .await?;
 
     let prp = PaginationResponsePart::new(
-        u32::try_from(result.len()).map_err(|e| PazufaError::Other {
-            message: format!("Failed to convert result length: {e}"),
-        })?,
+        u32::try_from(result.len())?,
         query_params.page,
         query_params.per_page,
     );
@@ -140,9 +138,7 @@ pub async fn gremien_get(
         return Ok(ListingGetResponse::NoContent);
     }
     let prp = PaginationResponsePart::new(
-        u32::try_from(result.len()).map_err(|e| PazufaError::Other {
-            message: format!("Failed to convert result length: {e}"),
-        })?,
+        u32::try_from(result.len())?,
         query_params.page,
         query_params.per_page,
     );
@@ -171,9 +167,7 @@ pub async fn gremien_get(
             name: r.name,
             parlament: models::Parlament::from_str(&r.parl)
                 .map_err(|e| PazufaError::Other { message: e })?,
-            wahlperiode: u16::try_from(r.wp).map_err(|e| PazufaError::Other {
-                message: format!("Failed to convert wahlperiode: {e}"),
-            })?,
+            wahlperiode: u16::try_from(r.wp)?,
         })
     })
     .collect::<Result<Vec<_>>>()?;
@@ -232,9 +226,7 @@ pub async fn enum_get(
     .await?;
 
     let prp = PaginationResponsePart::new(
-        u32::try_from(filtered_ids.len()).map_err(|e| PazufaError::Other {
-            message: format!("Failed to convert result length: {e}"),
-        })?,
+        u32::try_from(filtered_ids.len())?,
         query_params.page,
         query_params.per_page,
     );

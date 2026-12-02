@@ -178,9 +178,7 @@ pub async fn dokument_by_id(
     .fetch_all(&mut **executor)
     .await?;
     let subdoc_id = if let Some(i) = rec.subdoc_id {
-        Some(u16::try_from(i).map_err(|e| PazufaError::Other {
-            message: format!("failed converting into u16 out of the database: {e}"),
-        })?)
+        Some(u16::try_from(i)?)
     } else {
         None
     };
@@ -200,14 +198,7 @@ pub async fn dokument_by_id(
 
         link: rec.link,
         hash: hashes_of_dok(id, executor).await?,
-        meinung: rec
-            .meinung
-            .map(|x| {
-                u8::try_from(x).map_err(|e| PazufaError::Other {
-                    message: format!("Failed to convert meinung to u8: {e}"),
-                })
-            })
-            .transpose()?,
+        meinung: rec.meinung.map(u8::try_from).transpose()?,
         zusammenfassung: zusammenfassungen_of_dok(id, executor).await?,
         schlagworte,
         autoren,
@@ -244,11 +235,7 @@ pub async fn get_dokument_by_parameter(
     .await?;
 
     let prp = PaginationResponsePart::new(
-        u32::try_from(dokument_count).map_err(|e| PazufaError::Other {
-            message: format!(
-                "Result length cannot be converted to i32, as it exceed i32::MAX: {e}"
-            ),
-        })?,
+        u32::try_from(dokument_count)?,
         parameters.page,
         parameters.per_page,
     );
