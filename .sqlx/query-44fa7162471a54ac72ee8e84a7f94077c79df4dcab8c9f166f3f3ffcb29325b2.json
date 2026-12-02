@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE metadata SET value = $1 WHERE field = 'backend_version'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "44fa7162471a54ac72ee8e84a7f94077c79df4dcab8c9f166f3f3ffcb29325b2"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT value as \"String!\" FROM metadata WHERE field = 'backend_version'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "String!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "metadata",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "8bb52b4383f401547ba5e7eedc027649418844072a0371a835a96923c77723d4"
+}

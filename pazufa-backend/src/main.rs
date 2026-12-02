@@ -7,9 +7,11 @@ use axum::{extract::DefaultBodyLimit, http::Method, routing::get};
 use clap::Parser;
 use pazufa_backend_lib::Configuration;
 use pazufa_backend_lib::api::PazufaServer;
+use pazufa_backend_lib::utils::replay;
+use pazufa_backend_lib::utils::status::CRATE_VERSION;
 use pazufa_backend_lib::utils::{shutdown_signal, tracing::Logging};
 use pazufa_models::auth::{APIKey, Argon2KeyGenerator, generate_salt};
-use sqlx::{PgTransaction, SqlSafeStr};
+use sqlx::{PgPool, PgTransaction, SqlSafeStr};
 use std::process::exit;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -209,6 +211,22 @@ async fn initialize_master_key(key: &str, tx: &mut PgTransaction<'_>) -> Result<
     tracing::debug!("Master Key Created");
     Ok(())
 }
+async fn version_upgrade_replay(pool: &PgPool) -> Result<()> {
+    use pazufa_backend_lib::utils::replay::is_version_upgrade;
+    if is_version_upgrade(CRATE_VERSION, pool).await?.is_ge() {
+        return Ok(());
+    }
+    tracing::info!("Version Upgrade detected, Replaying existing Vorgang objects");
+    replay::replay_vorgang_database(pool).await?;
+
+    sqlx::query!(
+        "UPDATE metadata SET value = $1 WHERE field = 'backend_version'",
+        CRATE_VERSION
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
 
 #[allow(
     clippy::disallowed_methods,
@@ -403,6 +421,11 @@ async fn main() -> Result<()> {
         );
         exit(1);
     };
+    tracing::info!("Connecting to Database...");
+    let sqlx_db = init_db_conn(&config).await?;
+
+    tracing::info!("Checking for Version Upgrade...");
+    version_upgrade_replay(&sqlx_db).await?;
 
     tracing::info!("Starting the Initialisation...");
     let listener = TcpListener::bind(format!("{}:{}", config.host, config.port))
@@ -410,7 +433,6 @@ async fn main() -> Result<()> {
         .with_context(|| format!("Tried to bind to {}:{}", config.host, config.port))?;
 
     tracing::debug!("TCP Listener Started");
-    let sqlx_db = init_db_conn(&config).await?;
 
     // Run Key Administrative Functions
 

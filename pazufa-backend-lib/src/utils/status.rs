@@ -11,7 +11,8 @@ use tracing::{instrument, warn};
 // this is to prevent clogging memory at runtime
 const MAX_COUNT: usize = 1024;
 pub const COMMIT_HASH: &str = env!("GIT_HASH");
-pub const CRATE_VERSION: &str = crate_version!();
+//pub const CRATE_VERSION: &str = crate_version!();
+pub const CRATE_VERSION: &str = "0.3.5";
 pub const SPEC_VERSION: &str = "0.2.9";
 
 #[derive(Serialize)]
