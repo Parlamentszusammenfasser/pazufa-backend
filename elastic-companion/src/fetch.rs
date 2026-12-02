@@ -1,13 +1,22 @@
-use crate::{Config, es::EsClient};
+use crate::Config;
 use anyhow::Result;
+use anyhow::anyhow;
+use elasticsearch::{BulkOperation, BulkOperations, BulkParts, Elasticsearch};
 use pazufa_backend_lib::db::retrieve;
+use pazufa_models as models;
+use serde::Serialize;
 use sqlx::{PgPool, PgTransaction};
 use std::sync::Arc;
+use tokio::sync::mpsc::Receiver;
 use tokio::sync::mpsc::Sender;
 
 type TSType = chrono::DateTime<chrono::Utc>;
 const PER_PAGE_MAX: u32 = 10;
 const CHANNEL_BUFFER_SIZE: usize = 100;
+
+pub trait FetchId {
+    fn fetch_id(&self) -> Result<uuid::Uuid>;
+}
 
 pub async fn fetch_loop<BackendCall, Object: Sized + Sync + Send + 'static>(
     db_pool: Arc<PgPool>,
@@ -29,10 +38,32 @@ where
     Ok(())
 }
 
+async fn send_batches<Object: Sized + Sync + Send + Clone + Serialize + FetchId>(
+    es_client: Arc<Elasticsearch>,
+    index_name: String,
+    mut receiver: Receiver<Vec<Object>>,
+) -> Result<()> {
+    let bulk_parts = BulkParts::Index(&index_name);
+    while let Some(docs) = receiver.recv().await {
+        let mut bulk_operations = BulkOperations::new();
+        for doc in docs {
+            let id = doc.fetch_id()?;
+            let op = BulkOperation::index(doc).id(id);
+            bulk_operations.push(op)?;
+        }
+        let _ = es_client
+            .bulk(bulk_parts.clone())
+            .body(vec![bulk_operations])
+            .send()
+            .await?;
+    }
+    Ok(())
+}
+
 pub async fn sync_vorgang(
     config: &Config,
     last_mod: TSType,
-    es_client: Arc<EsClient>,
+    es_client: Arc<Elasticsearch>,
     db_pool: Arc<PgPool>,
 ) -> Result<()> {
     if let Some(ref index_name) = config.index_vorgang {
@@ -54,11 +85,7 @@ pub async fn sync_vorgang(
             Ok(vector)
         }));
         // vorgang index join handle
-        let vindexjh = tokio::spawn(crate::es::receive_batches(
-            index_name.clone(),
-            rx,
-            Arc::clone(&es_client),
-        ));
+        let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
         tokio::join!(vfetchjh, vindexjh).1??;
         tracing::info!("Indexing finished");
     } else {
@@ -70,7 +97,7 @@ pub async fn sync_vorgang(
 pub async fn sync_sitzung(
     config: &Config,
     last_mod: TSType,
-    es_client: Arc<EsClient>,
+    es_client: Arc<Elasticsearch>,
     db_pool: Arc<PgPool>,
 ) -> Result<()> {
     if let Some(ref index_name) = config.index_sitzungen {
@@ -92,11 +119,7 @@ pub async fn sync_sitzung(
             Ok(vector)
         }));
         // vorgang index join handle
-        let vindexjh = tokio::spawn(crate::es::receive_batches(
-            index_name.clone(),
-            rx,
-            Arc::clone(&es_client),
-        ));
+        let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
         tokio::join!(vfetchjh, vindexjh).1??;
         tracing::info!("Indexing finished");
     } else {
@@ -108,7 +131,7 @@ pub async fn sync_sitzung(
 pub async fn sync_dokument(
     config: &Config,
     last_mod: TSType,
-    es_client: Arc<EsClient>,
+    es_client: Arc<Elasticsearch>,
     db_pool: Arc<PgPool>,
 ) -> Result<()> {
     if let Some(ref index_name) = config.index_documents {
@@ -129,11 +152,7 @@ pub async fn sync_dokument(
             Ok(vector)
         }));
         // vorgang index join handle
-        let vindexjh = tokio::spawn(crate::es::receive_batches(
-            index_name.clone(),
-            rx,
-            Arc::clone(&es_client),
-        ));
+        let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
         tokio::join!(vfetchjh, vindexjh).1??;
         tracing::info!("Indexing finished");
     } else {
@@ -141,4 +160,24 @@ pub async fn sync_dokument(
     }
 
     Ok(())
+}
+
+impl FetchId for models::Vorgang {
+    fn fetch_id(&self) -> Result<uuid::Uuid> {
+        Ok(self.api_id)
+    }
+}
+impl FetchId for models::Sitzung {
+    fn fetch_id(&self) -> Result<uuid::Uuid> {
+        self.api_id.ok_or(anyhow!(
+            "Error: Backend should assign all objects an api id"
+        ))
+    }
+}
+impl FetchId for models::Dokument {
+    fn fetch_id(&self) -> Result<uuid::Uuid> {
+        self.api_id.ok_or(anyhow!(
+            "Error: Backend should assign all objects an api id"
+        ))
+    }
 }
