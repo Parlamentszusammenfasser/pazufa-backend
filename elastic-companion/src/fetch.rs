@@ -14,10 +14,6 @@ type TSType = chrono::DateTime<chrono::Utc>;
 const PER_PAGE_MAX: u32 = 10;
 const CHANNEL_BUFFER_SIZE: usize = 100;
 
-pub trait FetchId {
-    fn fetch_id(&self) -> Result<uuid::Uuid>;
-}
-
 pub async fn fetch_loop<
     BackendCall,
     B: Sized + Sync + Send,
@@ -180,24 +176,4 @@ pub async fn sync_dokument(
     }
 
     Ok(())
-}
-
-impl FetchId for models::Vorgang {
-    fn fetch_id(&self) -> Result<uuid::Uuid> {
-        Ok(self.api_id)
-    }
-}
-impl FetchId for models::Sitzung {
-    fn fetch_id(&self) -> Result<uuid::Uuid> {
-        self.api_id.ok_or(anyhow!(
-            "Error: Backend should assign all objects an api id"
-        ))
-    }
-}
-impl FetchId for models::Dokument {
-    fn fetch_id(&self) -> Result<uuid::Uuid> {
-        self.api_id.ok_or(anyhow!(
-            "Error: Backend should assign all objects an api id"
-        ))
-    }
 }
