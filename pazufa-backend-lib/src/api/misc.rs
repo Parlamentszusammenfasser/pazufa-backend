@@ -2,6 +2,7 @@ use super::PaginationResponsePart;
 use crate::api::{GetSingleResponse, ListingGetResponse};
 use crate::db::retrieve;
 use crate::{PazufaError, PazufaServer, Result};
+use chrono::DateTime;
 use pazufa_models as models;
 use pazufa_models::enumerations::DokumentFormat;
 use pazufa_models::params::{self, ListingQueryParams};
@@ -10,6 +11,7 @@ use sqlx::SqlSafeStr;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use tracing::{debug, instrument};
+use uuid::Uuid;
 
 /// GETs all Dokument Objects given the filtering parameters
 /// # Errors
@@ -112,6 +114,23 @@ pub async fn autoren_get(
     });
 }
 
+/// Returns api ids for all deleted vorgange since the given timestamp
+/// # Errors
+/// Database Errors
+pub async fn get_deleted_vorgang_since(
+    server: &PazufaServer,
+    since: DateTime<chrono::Utc>,
+) -> Result<Vec<Uuid>> {
+    let mut tx = server.sqlx_db.begin().await?;
+    let result = sqlx::query!(
+        "SELECT api_id FROM vg_tombstone where delete_time > $1::timestamptz",
+        since
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(result.iter().map(|r| r.api_id).collect())
+}
 /// GETs all Gremien given the filtering parameters
 /// # Errors
 /// Can fail due to database errors or Pagination errors
