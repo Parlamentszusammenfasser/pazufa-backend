@@ -18,17 +18,21 @@ pub trait FetchId {
     fn fetch_id(&self) -> Result<uuid::Uuid>;
 }
 
-pub async fn fetch_loop<BackendCall, Object: Sized + Sync + Send + 'static>(
+pub async fn fetch_loop<
+    BackendCall,
+    B: Sized + Sync + Send,
+    T: Into<BulkOperation<B>> + Sync + Send + 'static,
+>(
     db_pool: Arc<PgPool>,
-    tx: Sender<Vec<Object>>,
+    tx: Sender<Vec<T>>,
     mut closure: BackendCall,
 ) -> Result<()>
 where
-    BackendCall: AsyncFnMut(u32, &mut PgTransaction<'_>) -> Result<Vec<Object>>,
+    BackendCall: AsyncFnMut(u32, &mut PgTransaction<'_>) -> Result<Vec<T>>,
 {
     let mut ta = db_pool.begin().await?;
     for i in 1.. {
-        let objects: Vec<Object> = closure(i, &mut ta).await?;
+        let objects: Vec<T> = closure(i, &mut ta).await?;
         if objects.is_empty() {
             break;
         }
@@ -38,18 +42,16 @@ where
     Ok(())
 }
 
-async fn send_batches<Object: Sized + Sync + Send + Clone + Serialize + FetchId>(
+async fn send_batches<B: Serialize, T: Into<BulkOperation<B>>>(
     es_client: Arc<Elasticsearch>,
     index_name: String,
-    mut receiver: Receiver<Vec<Object>>,
+    mut receiver: Receiver<Vec<T>>,
 ) -> Result<()> {
     let bulk_parts = BulkParts::Index(&index_name);
-    while let Some(docs) = receiver.recv().await {
+    while let Some(ops) = receiver.recv().await {
         let mut bulk_operations = BulkOperations::new();
-        for doc in docs {
-            let id = doc.fetch_id()?;
-            let op = BulkOperation::index(doc).id(id);
-            bulk_operations.push(op)?;
+        for op in ops {
+            bulk_operations.push(op);
         }
         let _ = es_client
             .bulk(bulk_parts.clone())
@@ -82,7 +84,10 @@ pub async fn sync_vorgang(
                 ta,
             )
             .await?;
-            Ok(vector)
+            Ok(vector
+                .iter()
+                .map(|vorgang| BulkOperation::index(vorgang.clone()).id(vorgang.api_id))
+                .collect())
         }));
         // vorgang index join handle
         let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
@@ -116,7 +121,12 @@ pub async fn sync_sitzung(
                 ta,
             )
             .await?;
-            Ok(vector)
+            Ok(vector
+                .iter()
+                .filter_map(|sitzung| {
+                    Some(BulkOperation::index(sitzung.clone()).id(sitzung.api_id?))
+                })
+                .collect())
         }));
         // vorgang index join handle
         let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
@@ -149,7 +159,12 @@ pub async fn sync_dokument(
                 ta,
             )
             .await?;
-            Ok(vector)
+            Ok(vector
+                .iter()
+                .filter_map(|dokument| {
+                    Some(BulkOperation::index(dokument.clone()).id(dokument.api_id?))
+                })
+                .collect())
         }));
         // vorgang index join handle
         let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
