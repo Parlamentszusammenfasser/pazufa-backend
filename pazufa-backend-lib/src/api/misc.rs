@@ -7,7 +7,7 @@ use pazufa_models as models;
 use pazufa_models::enumerations::DokumentFormat;
 use pazufa_models::params::{self, ListingQueryParams};
 use sqlx::Row;
-use sqlx::SqlSafeStr;
+use sqlx::{PgTransaction, SqlSafeStr};
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use tracing::{debug, instrument};
@@ -118,17 +118,15 @@ pub async fn autoren_get(
 /// # Errors
 /// Database Errors
 pub async fn get_deleted_vorgang_since(
-    server: &PazufaServer,
+    tx: &mut PgTransaction<'_>,
     since: DateTime<chrono::Utc>,
 ) -> Result<Vec<Uuid>> {
-    let mut tx = server.sqlx_db.begin().await?;
     let result = sqlx::query!(
         "SELECT api_id FROM vg_tombstone where delete_time > $1::timestamptz",
         since
     )
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await?;
-    tx.commit().await?;
     Ok(result.iter().map(|r| r.api_id).collect())
 }
 /// GETs all Gremien given the filtering parameters
