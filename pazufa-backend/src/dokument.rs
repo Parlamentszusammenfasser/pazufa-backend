@@ -56,15 +56,43 @@ async fn dokument_delete_id(
         return DeleteResponse::Unauth;
     }
 
-    pazufa_backend_lib::db::delete::delete_dokument_by_api_id(path_params.api_id, &api_impl.sqlx_db)
+    let mut tx = match api_impl.sqlx_db.begin().await {
+        Ok(x) => x,
+        Err(e) => {
+            tracing::warn!("Unable to start transaction context: {e}");
+            return DeleteResponse::Error(e.to_string());
+        }
+    };
+
+    match pazufa_backend_lib::db::delete::tombstone::log_dokument_deletion_for_api_id(
+        path_params.api_id,
+        &mut *tx,
+    )
+    .await
+    {
+        Ok(_) => {}
+        Err(e) => {
+            warn!("Failed to log deletion of document {e}");
+            return DeleteResponse::Error(e.to_string());
+        }
+    };
+
+    match pazufa_backend_lib::db::delete::delete_dokument_by_api_id(path_params.api_id, &mut *tx)
         .await
-        .map_or_else(
-            |e| {
-                warn!("{e}");
-                DeleteResponse::Error(e.to_string())
-            },
-            |()| DeleteResponse::Success,
-        )
+    {
+        Ok(_) => {}
+        Err(e) => {
+            warn!("Failed to delete document from db{e}");
+            return DeleteResponse::Error(e.to_string());
+        }
+    };
+    match tx.commit().await {
+        Ok(_) => DeleteResponse::Success,
+        Err(e) => {
+            warn!("Failed to commit transaction for delete to db {e}");
+            DeleteResponse::Error(e.to_string())
+        }
+    }
 }
 #[utoipa::path(
     put,
