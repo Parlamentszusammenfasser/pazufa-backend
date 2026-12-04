@@ -75,7 +75,7 @@ async fn dokument_delete_id(
             warn!("Failed to log deletion of document {e}");
             return DeleteResponse::Error(e.to_string());
         }
-    };
+    }
 
     match pazufa_backend_lib::db::delete::delete_dokument_by_api_id(path_params.api_id, &mut *tx)
         .await
@@ -85,9 +85,9 @@ async fn dokument_delete_id(
             warn!("Failed to delete document from db{e}");
             return DeleteResponse::Error(e.to_string());
         }
-    };
+    }
     match tx.commit().await {
-        Ok(_) => DeleteResponse::Success,
+        Ok(()) => DeleteResponse::Success,
         Err(e) => {
             warn!("Failed to commit transaction for delete to db {e}");
             DeleteResponse::Error(e.to_string())

@@ -67,7 +67,7 @@ async fn sitzung_delete(
             warn!("failed to log deletion: {e}");
             return DeleteResponse::Error(e.to_string());
         }
-    };
+    }
 
     match pazufa_backend_lib::db::delete::delete_sitzung_by_api_id(
         path_params.api_id,
@@ -80,9 +80,9 @@ async fn sitzung_delete(
             warn!("Delete unsuccessful: {e}");
             return DeleteResponse::Error(e.to_string());
         }
-    };
+    }
     match tx.commit().await {
-        Ok(_) => DeleteResponse::Success,
+        Ok(()) => DeleteResponse::Success,
         Err(e) => {
             warn!("Delete unsuccessful: {e}");
             DeleteResponse::Error(e.to_string())

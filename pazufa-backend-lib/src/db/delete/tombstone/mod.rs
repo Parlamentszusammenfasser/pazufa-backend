@@ -29,7 +29,7 @@ pub async fn log_bulk_delete_vorgang<'e, E: PgExecutor<'e>>(
     .await?;
     Ok(())
 }
-/// logs that the given dokument api_id has been deleted
+/// logs that the given dokument `api_id` has been deleted
 pub async fn log_dokument_deletion_for_api_id<'e, E: PgExecutor<'e>>(
     api_id: Uuid,
     executor: E,
@@ -56,7 +56,7 @@ pub async fn log_bulk_delete_dokument<'e, E: PgExecutor<'e>>(
     .await?;
     Ok(())
 }
-/// logs that the given sitzung api_id has been deleted
+/// logs that the given sitzung `api_id` has been deleted
 pub async fn log_sitzung_deletion_for_api_id<'e, E: PgExecutor<'e>>(
     api_id: Uuid,
     executor: E,
