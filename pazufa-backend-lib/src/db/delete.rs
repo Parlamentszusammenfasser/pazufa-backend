@@ -3,6 +3,7 @@ use crate::utils::tracing::{Action, LoggedObject};
 use sqlx::PgExecutor;
 use tracing::{debug, info, instrument};
 use uuid::Uuid;
+pub mod tombstone;
 
 /// Deletes a Key with a given keytag
 /// # Errors
@@ -24,19 +25,6 @@ pub async fn delete_apikey_by_keytag<'e, E: PgExecutor<'e>>(
     debug!("Successfully deleted keys");
     Ok(())
 }
-/// logs that the given api_id has been deleted
-pub async fn log_deletion_for_api_id<'e, E: PgExecutor<'e>>(
-    api_id: Uuid,
-    executor: E,
-) -> Result<()> {
-    sqlx::query!(
-        "INSERT INTO vg_tombstone (api_id, delete_time) VALUES ($1, now())",
-        api_id
-    )
-    .execute(executor)
-    .await?;
-    Ok(())
-}
 
 /// removes the specified vorgang from the database
 /// # Errors
@@ -55,21 +43,6 @@ pub async fn delete_vorgang_by_api_id<'e, E: PgExecutor<'e>>(
     object = %LoggedObject::Vorgang,
     api_id = %api_id,
     );
-    Ok(())
-}
-
-/// logs that the vorgangs with these ids have been deleted
-pub async fn log_bulk_delete_vorgang<'e, E: PgExecutor<'e>>(
-    database_ids: &[i32],
-    executor: E,
-) -> Result<()> {
-    sqlx::query!(
-        "INSERT INTO vg_tombstone (api_id, delete_time)
-                SELECT api_id, now() FROM vorgang where id = ANY($1::int4[])",
-        &database_ids
-    )
-    .execute(executor)
-    .await?;
     Ok(())
 }
 

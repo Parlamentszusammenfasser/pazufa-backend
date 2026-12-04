@@ -208,7 +208,7 @@ async fn vorgang_bulk_delete(
             return PutResponse::Error(e.to_string());
         }
     };
-    if let Err(e) = db::delete::log_bulk_delete_vorgang(&delete_set, &mut *tx).await {
+    if let Err(e) = db::delete::tombstone::log_bulk_delete_vorgang(&delete_set, &mut *tx).await {
         tracing::warn!("Unable to log deletion of Vorgang Objects {e}");
         return PutResponse::Error(e.to_string());
     }
@@ -252,7 +252,7 @@ async fn vorgang_delete(
         Ok(inner) => inner,
         Err(e) => return DeleteResponse::Error(e.to_string()),
     };
-    match pazufa_backend_lib::db::delete::log_deletion_for_api_id(
+    match pazufa_backend_lib::db::delete::tombstone::log_deletion_for_api_id(
         path_params.api_id,
         &api_impl.sqlx_db,
     )
