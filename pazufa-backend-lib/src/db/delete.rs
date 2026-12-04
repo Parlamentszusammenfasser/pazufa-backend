@@ -25,6 +25,19 @@ pub async fn delete_apikey_by_keytag<'e, E: PgExecutor<'e>>(
     Ok(())
 }
 
+pub async fn log_deletion_for_api_id<'e, E: PgExecutor<'e>>(
+    api_id: Uuid,
+    executor: E,
+) -> Result<()> {
+    sqlx::query!(
+        "INSERT INTO vg_tombstone (api_id, delete_time) VALUES ($1, now())",
+        api_id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
 /// removes the specified vorgang from the database
 /// # Errors
 /// Can fail due to database errors
