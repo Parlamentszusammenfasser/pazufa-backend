@@ -26,6 +26,7 @@ where
         if objects.is_empty() {
             break;
         }
+        tracing::info!("fetched {} objects", objects.len());
         tx.send(objects).await?;
     }
     ta.commit().await?;
@@ -86,14 +87,21 @@ pub async fn sync_vorgang(
                     .collect())
             },
         ));
-        let vdelh = tokio::spawn(fetch_loop(Arc::clone(&db_pool), tx, async move |_, ta| {
-            let result =
-                pazufa_backend_lib::api::misc::get_deleted_vorgang_since(ta, last_mod).await?;
-            Ok(result
-                .iter()
-                .map(|id| BulkOperation::delete(*id).into())
-                .collect())
-        }));
+        let vdelh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx,
+            async move |page, ta| {
+                if page > 1 {
+                    return Ok(vec![]);
+                }
+                let result =
+                    pazufa_backend_lib::api::misc::get_deleted_vorgang_since(ta, last_mod).await?;
+                Ok(result
+                    .iter()
+                    .map(|id| BulkOperation::delete(*id).into())
+                    .collect())
+            },
+        ));
         // vorgang index join handle
         let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
         tokio::join!(vfetchjh, vindexjh, vdelh).1??;
