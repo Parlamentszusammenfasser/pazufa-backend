@@ -252,7 +252,7 @@ async fn vorgang_delete(
         Ok(inner) => inner,
         Err(e) => return DeleteResponse::Error(e.to_string()),
     };
-    match pazufa_backend_lib::db::delete::tombstone::log_deletion_for_api_id(
+    match pazufa_backend_lib::db::delete::tombstone::log_vorgang_deletion_for_api_id(
         path_params.api_id,
         &api_impl.sqlx_db,
     )

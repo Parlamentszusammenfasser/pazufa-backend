@@ -3,7 +3,7 @@ use sqlx::PgExecutor;
 use uuid::Uuid;
 
 /// logs that the given api_id has been deleted
-pub async fn log_deletion_for_api_id<'e, E: PgExecutor<'e>>(
+pub async fn log_vorgang_deletion_for_api_id<'e, E: PgExecutor<'e>>(
     api_id: Uuid,
     executor: E,
 ) -> Result<()> {
