@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM si_tombstone WHERE delete_time < NOW() - INTERVAL '1 year'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c55832980ee20fbd237d9f5d185fa4497de4be7b9f51ae14c9ca6bc7263cf33a"
+}

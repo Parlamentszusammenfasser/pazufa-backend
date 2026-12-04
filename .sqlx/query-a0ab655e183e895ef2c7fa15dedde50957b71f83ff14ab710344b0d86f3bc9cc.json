@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vg_tombstone (api_id, delete_time) VALUES ($1, now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a0ab655e183e895ef2c7fa15dedde50957b71f83ff14ab710344b0d86f3bc9cc"
+}

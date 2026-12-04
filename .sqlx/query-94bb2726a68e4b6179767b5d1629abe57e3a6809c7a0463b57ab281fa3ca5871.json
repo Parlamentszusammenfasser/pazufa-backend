@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO dk_tombstone (api_id, delete_time)\n                SELECT api_id, now() FROM dokument where id = ANY($1::int4[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "94bb2726a68e4b6179767b5d1629abe57e3a6809c7a0463b57ab281fa3ca5871"
+}
