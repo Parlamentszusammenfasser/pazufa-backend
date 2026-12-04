@@ -122,18 +122,21 @@ pub async fn sync_sitzung(
         tracing::info!("Indexing Vorgang Objects");
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
         // vorgang fetch join handle
-        let vfetchjh = tokio::spawn(fetch_loop(db_pool, tx, async move |page: u32, ta| {
-            let (_, vector) = retrieve::sitzung_by_parameter(
-                &retrieve::SitzungFilterParameters {
-                    since: Some(last_mod),
-                    ..Default::default()
-                },
-                Some(page),
-                Some(PER_PAGE_MAX),
-                true,
-                ta,
-            )
-            .await?;
+        let vfetchjh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx.clone(),
+            async move |page: u32, ta| {
+                let (_, vector) = retrieve::sitzung_by_parameter(
+                    &retrieve::SitzungFilterParameters {
+                        since: Some(last_mod),
+                        ..Default::default()
+                    },
+                    Some(page),
+                    Some(PER_PAGE_MAX),
+                    true,
+                    ta,
+                )
+                .await?;
             Ok(vector
                 .into_iter()
                 .filter_map(|sitzung| {
@@ -141,10 +144,26 @@ pub async fn sync_sitzung(
                     Some(BulkOperation::index(sitzung).id(api_id).into())
                 })
                 .collect())
-        }));
-        // vorgang index join handle
+            },
+        ));
+        let vdelh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx,
+            async move |page, ta| {
+                if page > 1 {
+                    return Ok(vec![]);
+                }
+                let result =
+                    pazufa_backend_lib::api::misc::get_deleted_sitzung_since(ta, last_mod).await?;
+                Ok(result
+                    .iter()
+                    .map(|id| BulkOperation::delete(*id).into())
+                    .collect())
+            },
+        ));
+        // sitzung index join handle
         let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
-        tokio::join!(vfetchjh, vindexjh).1??;
+        tokio::join!(vfetchjh, vindexjh, vdelh).1??;
         tracing::info!("Indexing finished");
     } else {
         tracing::warn!("Sitzung was not configured for fetching, skipping...");
