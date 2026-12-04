@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM vorgang ORDER BY ID ASC",
+  "query": "SELECT id FROM vorgang\n        ORDER BY id\n        LIMIT  $1::int8 / $2 + 1\n        OFFSET $1::int8 / $2 * $3",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,15 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "646032baabd54eb3346691c0951f301656c7fdaf3fad76a8cd369850b959ab5d"
+  "hash": "6d5ea4478b9cb8ed121162db45b4b35d8ddfc14b3c0fa0bc61c48a8c00e95134"
 }

@@ -126,6 +126,7 @@ pub async fn sitzung_by_id(
     expand: bool,
     tx: &mut sqlx::PgTransaction<'_>,
 ) -> Result<models::Sitzung> {
+    tracing::trace!("Fetching sitzung with id {}", id);
     let scaffold = sqlx::query!(
         "SELECT a.api_id, a.public, a.termin, p.value as plm, a.link as as_link, a.titel, a.nummer,
         g.name as grname, g.wp, g.link as gr_link FROM sitzung a

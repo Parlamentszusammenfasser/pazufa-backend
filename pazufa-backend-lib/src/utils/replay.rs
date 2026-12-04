@@ -1,174 +1,133 @@
-use crate::{PazufaError, Result};
-use sqlx::{PgExecutor, PgPool, PgTransaction, query, query_scalar};
-use std::env::temp_dir;
-use std::path::{Path, PathBuf};
+use crate::{PazufaError, ReplayChoice, Result};
+use sqlx::PgPool;
+use std::sync::{Arc, RwLock};
 use tokio::io::AsyncWriteExt;
-use tracing::{info, instrument};
+use tracing::instrument;
 
-// do 4 in parallel for now. 4
-const PARALLELISM: usize = 4;
-const REPLAY_RECORD_NAME: &str = "replay-record-";
+const REPLAY_RECORD_NAME: &str = "deser_failures.jsonl";
 
-/// Returns whether the version passed in is lexicographically bigger than the one
-/// # Errors
-/// can fail due to database errors
-pub async fn is_version_upgrade(
-    version: &str,
-    exe: impl PgExecutor<'_>,
-) -> Result<std::cmp::Ordering> {
-    let db_version: String =
-        query_scalar!("SELECT value as \"String!\" FROM metadata WHERE field = 'backend_version'")
-            .fetch_one(exe)
-            .await?;
-    Ok(version.cmp(&db_version))
+#[derive(Clone)]
+struct Numbers {
+    part_id: i32,
+    num_partitions: i32,
+    count: i64,
+    success: Arc<RwLock<i64>>,
+    errors: Arc<RwLock<i64>>,
+    fatals: Arc<RwLock<i64>>,
 }
 
-struct VorgangExportSet {
-    temp_path: PathBuf,
+fn locked_ctr(ctr: &Arc<RwLock<i64>>) -> i64 {
+    ctr.read().map_or(-1i64, |x| *x)
 }
-impl VorgangExportSet {
-    fn new(temp_path: &Path) -> Self {
-        Self {
-            temp_path: temp_path.into(),
-        }
-    }
-    // loop through all vorgang objects, with parallelism
-    #[instrument(skip_all)]
-    async fn export(&mut self, pool: &PgPool) -> Result<()> {
-        // follows the inclusivity convention of 0..max
-        #[instrument(skip_all, fields(part=%partition_id))]
-        async fn partitioned_fetch(
-            partition_id: i32,
-            lower: i32,
-            upper: i32,
-            temp_path: &Path,
-            mut ta: PgTransaction<'_>,
-        ) -> Result<()> {
-            #[instrument(skip_all, fields(id_count=%ids.len()))]
-            async fn send_closure(
-                ids: Vec<i32>,
-                tx: tokio::sync::mpsc::Sender<pazufa_models::Vorgang>,
-                ta: &mut PgTransaction<'_>,
-            ) -> Result<()> {
-                for id in ids {
-                    let vg = crate::db::retrieve::vorgang::vorgang_by_id(id, true, ta).await?;
-                    tx.send(vg).await.map_err(|e| PazufaError::Other {
-                        message: format!("Tokio Sender is out of memory: {e}"),
-                    })?;
-                }
-                Ok(())
+
+// follows the inclusivity convention of 0..max
+#[allow(
+    clippy::arithmetic_side_effects,
+    reason = "only fails if vorgänge cannot be counted by i64 anyways"
+)]
+#[instrument(skip_all, fields(part=%nums.part_id, count=%nums.count))]
+async fn check_partition(
+    mode: ReplayChoice,
+    nums: Numbers,
+    tx: tokio::sync::mpsc::Sender<pazufa_models::Vorgang>,
+    pool: &PgPool,
+) -> Result<()> {
+    let ids: Vec<i32> = sqlx::query_scalar!(
+        "SELECT id FROM vorgang
+        ORDER BY id
+        LIMIT  $1::int8 / $2 + 1
+        OFFSET $1::int8 / $2 * $3",
+        nums.count,
+        i64::from(nums.num_partitions),
+        i64::from(nums.part_id),
+    )
+    .fetch_all(pool)
+    .await?;
+    tracing::info!(
+        sz = %(nums.count / i64::from(nums.num_partitions) + 1i64),
+        "Partition Size"
+    );
+    for id in ids {
+        let mut ta = pool.begin().await?;
+        let vg = crate::db::retrieve::vorgang::vorgang_by_id(id, true, &mut ta).await?;
+        let result: std::result::Result<std::result::Result<pazufa_models::Vorgang, _>, _> =
+            serde_json::to_string(&vg).map(|s| serde_json::from_str(&s));
+
+        match result {
+            Ok(Ok(_)) => {
+                *nums.success.write().map_err(|e| {
+                    PazufaError::other(format!("Write Locking success counter failed: {e}"))
+                })? += 1;
+                tracing::debug!(api_id = %vg.api_id, s=%locked_ctr(&nums.success), e=%locked_ctr(&nums.errors), f=%locked_ctr(&nums.fatals), "Success");
             }
-            #[instrument(skip_all, fields(part=%partition_id, temp_path=?temp_path))]
-            async fn recv_closure(
-                partition_id: i32,
-                temp_path: &Path,
-                mut rx: tokio::sync::mpsc::Receiver<pazufa_models::Vorgang>,
-            ) -> Result<()> {
-                let filename = format!("{REPLAY_RECORD_NAME}-{partition_id}.jsonl");
-                let file_path = temp_path.join(&filename);
-                let mut file = tokio::fs::File::create(file_path).await?;
-                while let Some(vg) = rx.recv().await {
-                    file.write_all(&serde_json::to_string(&vg)?.into_bytes())
+            Ok(Err(e)) => {
+                let api_id = vg.api_id;
+                tx.send(vg).await.map_err(|e| PazufaError::Other {
+                    message: format!("Tokio Sender is out of memory: {e}"),
+                })?;
+
+                if matches!(mode, ReplayChoice::Hard) {
+                    sqlx::query!("DELETE FROM VORGANG WHERE api_id = $1", api_id)
+                        .execute(&mut *ta)
                         .await?;
-                    file.write_all(std::slice::from_ref(&b'\n')).await?;
                 }
-                Ok(())
+                *nums.errors.write().map_err(|e| {
+                    PazufaError::other(format!("Write Locking success counter failed: {e}"))
+                })? += 1;
+                tracing::warn!(
+                    api_id = %api_id, s=%locked_ctr(&nums.success), e=%locked_ctr(&nums.errors), f=%locked_ctr(&nums.fatals),
+                    "Vorgang Failed to re-deserialize, will be written out: {e}"
+                );
             }
-            let ids = sqlx::query_scalar!(
-                "SELECT id FROM vorgang WHERE id >= $1 AND id < $2",
-                lower,
-                upper
-            )
-            .fetch_all(&mut *ta)
-            .await?;
-            let (tx, rx) = tokio::sync::mpsc::channel(512);
-            tokio::join!(
-                send_closure(ids, tx, &mut ta),
-                recv_closure(partition_id, temp_path, rx)
-            )
-            .1?;
-
-            Ok(())
+            Err(e) => {
+                *nums.fatals.write().map_err(|e| {
+                    PazufaError::other(format!("Write Locking success counter failed: {e}"))
+                })? += 1;
+                tracing::error!(api_id = %vg.api_id, s=%locked_ctr(&nums.success), e=%locked_ctr(&nums.errors), f=%locked_ctr(&nums.fatals),
+                    "Failed to Serialize. This indicates a bad DB state: {e}");
+            }
         }
+        ta.commit().await?;
+    }
+    Ok(())
+}
 
-        // check for available parallelism
-        // spawn x tasks and join! them, all retrieving all vorgang objects and writing them to
-        // the disk
-        let ids = query_scalar!("SELECT id FROM vorgang ORDER BY ID ASC")
-            .fetch_all(pool)
+#[instrument(skip_all)]
+async fn recv_closure(mut rx: tokio::sync::mpsc::Receiver<pazufa_models::Vorgang>) -> Result<()> {
+    let mut file = tokio::fs::File::create(REPLAY_RECORD_NAME).await?;
+    while let Some(vg) = rx.recv().await {
+        file.write_all(serde_json::to_string(&vg)?.as_bytes())
             .await?;
-        if ids.is_empty() {
-            tracing::info!("There are no Vorgänge to be replayed - finishing run");
-            return Ok(());
-        }
-        tracing::debug!(count=%ids.len(), "found");
-        let count = ids.len();
-        #[allow(
-            clippy::arithmetic_side_effects,
-            reason = "just 4 numbers, easy checking"
-        )]
-        tokio::join!(
-            partitioned_fetch(
-                0,
-                ids[0],
-                ids[count / PARALLELISM],
-                &self.temp_path,
-                pool.begin().await?
-            ),
-            partitioned_fetch(
-                1,
-                ids[count / PARALLELISM],
-                ids[count / PARALLELISM * 2],
-                &self.temp_path,
-                pool.begin().await?
-            ),
-            partitioned_fetch(
-                2,
-                ids[count / PARALLELISM * 2],
-                ids[count / PARALLELISM * 3],
-                &self.temp_path,
-                pool.begin().await?
-            ),
-            partitioned_fetch(
-                3,
-                ids[count / PARALLELISM * 3],
-                ids[count - 1] + 1,
-                &self.temp_path,
-                pool.begin().await?
-            ),
-        )
-        .1?;
-        Ok(())
+        file.write_all(std::slice::from_ref(&b'\n')).await?;
     }
-    async fn import(&mut self, tx: &mut PgTransaction<'_>) -> Result<()> {
-        // TODO: Currently a No-Op
-        Ok(())
-    }
+    Ok(())
 }
 
 /// Potentially long-running function.
 /// This function replays all Vorgang objects into the database
 /// # Errors
 /// Can Fail due to database errors, file System errors or fatal deserialization failures
-pub async fn replay_vorgang_database(pool: &PgPool) -> Result<()> {
-    let path = temp_dir().join("pzf-replay");
-    if path.exists() {
-        std::fs::remove_dir_all(&path)?;
-    }
-    std::fs::create_dir(&path)?;
-    info!(
-        "Starting replay of existing Vorgang objects, directory is: {:?}",
-        path.to_str()
-    );
-    let mut ves = VorgangExportSet::new(&path);
-
-    Box::pin(ves.export(pool)).await?;
-    info!("Vorgänge exported");
-    query!("DELETE FROM vorgang").execute(pool).await?;
-    ves.import(&mut pool.begin().await?).await?;
-    info!("Vorgänge reloaded");
-    // delete export set
-    // check integrity
-    info!("Replay Finished");
+pub async fn replay_vorgang_database(mode: ReplayChoice, pool: &PgPool) -> Result<()> {
+    let (tx, rx) = tokio::sync::mpsc::channel(512);
+    let count: i64 = sqlx::query_scalar!("SELECT COUNT(1) as \"count!: i64\" FROM vorgang")
+        .fetch_one(pool)
+        .await?;
+    let nums = Numbers {
+        count,
+        errors: Arc::new(RwLock::new(0i64)),
+        success: Arc::new(RwLock::new(0i64)),
+        fatals: Arc::new(RwLock::new(0i64)),
+        part_id: 0,
+        num_partitions: 4,
+    };
+    #[rustfmt::skip]
+    tokio::join!(
+        check_partition(mode, Numbers{part_id: 0, ..nums.clone()}, tx.clone(), pool),
+        check_partition(mode, Numbers{part_id: 1, ..nums.clone()}, tx.clone(), pool),
+        check_partition(mode, Numbers{part_id: 2, ..nums.clone()}, tx.clone(), pool),
+        check_partition(mode, Numbers{part_id: 3, ..nums.clone()}, tx, pool),
+        recv_closure(rx)
+    )
+    .1?;
     Ok(())
 }
