@@ -26,7 +26,6 @@ where
         if objects.is_empty() {
             break;
         }
-        tracing::info!("fetched {} objects", objects.len());
         tx.send(objects).await?;
     }
     ta.commit().await?;
