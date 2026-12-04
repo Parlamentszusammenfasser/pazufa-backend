@@ -181,17 +181,20 @@ pub async fn sync_dokument(
         tracing::info!("Indexing Dokument Objects");
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
         // vorgang fetch join handle
-        let vfetchjh = tokio::spawn(fetch_loop(db_pool, tx, async move |page: u32, ta| {
-            let (_, vector) = retrieve::get_dokument_by_parameter(
-                retrieve::DokumentRetrivalParameters {
-                    if_mod_since: Some(last_mod),
-                    page: Some(page),
-                    per_page: Some(PER_PAGE_MAX),
-                    ..Default::default()
-                },
-                ta,
-            )
-            .await?;
+        let vfetchjh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx.clone(),
+            async move |page: u32, ta| {
+                let (_, vector) = retrieve::get_dokument_by_parameter(
+                    retrieve::DokumentRetrivalParameters {
+                        if_mod_since: Some(last_mod),
+                        page: Some(page),
+                        per_page: Some(PER_PAGE_MAX),
+                        ..Default::default()
+                    },
+                    ta,
+                )
+                .await?;
             Ok(vector
                 .into_iter()
                 .filter_map(|dokument| {
@@ -199,10 +202,26 @@ pub async fn sync_dokument(
                     Some(BulkOperation::index(dokument).id(api_id).into())
                 })
                 .collect())
-        }));
+            },
+        ));
+        let vdelh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx,
+            async move |page, ta| {
+                if page > 1 {
+                    return Ok(vec![]);
+                }
+                let result =
+                    pazufa_backend_lib::api::misc::get_deleted_dokument_since(ta, last_mod).await?;
+                Ok(result
+                    .iter()
+                    .map(|id| BulkOperation::delete(*id).into())
+                    .collect())
+            },
+        ));
         // vorgang index join handle
         let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
-        tokio::join!(vfetchjh, vindexjh).1??;
+        tokio::join!(vfetchjh, vindexjh, vdelh).1??;
         tracing::info!("Indexing finished");
     } else {
         tracing::warn!("Dokument was not configured for fetching, skipping...");
