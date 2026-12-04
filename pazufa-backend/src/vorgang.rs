@@ -208,6 +208,10 @@ async fn vorgang_bulk_delete(
             return PutResponse::Error(e.to_string());
         }
     };
+    if let Err(e) = db::delete::log_bulk_delete_vorgang(&delete_set, &mut *tx).await {
+        tracing::warn!("Unable to log deletion of Vorgang Objects {e}");
+        return PutResponse::Error(e.to_string());
+    }
     // bulk delete these api ids
     match db::delete::bulk_delete_vorgang(&delete_set, &mut *tx).await {
         Ok(()) => {}
