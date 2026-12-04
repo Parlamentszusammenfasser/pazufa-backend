@@ -10,7 +10,7 @@ use pazufa_models::params::{
 };
 use pazufa_models::{self as models, APIScope, params};
 use std::sync::Arc;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -244,16 +244,33 @@ async fn vorgang_delete(
         debug!("Not authorized");
         return DeleteResponse::Unauth;
     }
-
+    let transaction = match api_impl.sqlx_db.begin().await {
+        Ok(inner) => inner,
+        Err(e) => return DeleteResponse::Error(e.to_string()),
+    };
+    match pazufa_backend_lib::db::delete::log_deletion_for_api_id(
+        path_params.api_id,
+        &api_impl.sqlx_db,
+    )
+    .await
+    {
+        Ok(_) => {}
+        Err(e) => return DeleteResponse::Error(e.to_string()),
+    }
     match pazufa_backend_lib::db::delete::delete_vorgang_by_api_id(
         path_params.api_id,
         &api_impl.sqlx_db,
     )
     .await
     {
-        Ok(()) => DeleteResponse::Success,
+        Ok(()) => {
+            info!(target: "obj", "Deleted Vorgang {}", path_params.api_id);
+            let _ = transaction.commit().await;
+            DeleteResponse::Success
+        }
         Err(e) => {
             warn!("{e}");
+            let _ = transaction.rollback().await;
             DeleteResponse::Error(e.to_string())
         }
     }
