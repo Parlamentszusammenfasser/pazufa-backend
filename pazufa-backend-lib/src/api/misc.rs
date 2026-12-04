@@ -129,6 +129,36 @@ pub async fn get_deleted_vorgang_since(
     .await?;
     Ok(result.iter().map(|r| r.api_id).collect())
 }
+/// Returns api ids for all deleted sitzunge since the given timestamp
+/// # Errors
+/// Database Errors
+pub async fn get_deleted_sitzung_since(
+    tx: &mut PgTransaction<'_>,
+    since: DateTime<chrono::Utc>,
+) -> Result<Vec<Uuid>> {
+    let result = sqlx::query!(
+        "SELECT api_id FROM si_tombstone where delete_time > $1::timestamptz",
+        since
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(result.iter().map(|r| r.api_id).collect())
+}
+/// Returns api ids for all deleted dokumente since the given timestamp
+/// # Errors
+/// Database Errors
+pub async fn get_deleted_dokument_since(
+    tx: &mut PgTransaction<'_>,
+    since: DateTime<chrono::Utc>,
+) -> Result<Vec<Uuid>> {
+    let result = sqlx::query!(
+        "SELECT api_id FROM dk_tombstone where delete_time > $1::timestamptz",
+        since
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(result.iter().map(|r| r.api_id).collect())
+}
 /// GETs all Gremien given the filtering parameters
 /// # Errors
 /// Can fail due to database errors or Pagination errors
