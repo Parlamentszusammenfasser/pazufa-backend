@@ -20,9 +20,17 @@ pub mod utils;
 
 pub use crate::api::{LTZFArc, PazufaServer};
 pub use crate::error::{PazufaError, Result};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use std::default::Default;
 use std::fmt::Debug;
+
+#[derive(Clone, Copy, Default, Debug, ValueEnum)]
+pub enum ReplayChoice {
+    Hard,
+    Soft,
+    #[default]
+    Skip,
+}
 
 #[derive(Parser, Clone, Debug, Default)]
 #[command(author, version, about)]
@@ -122,6 +130,9 @@ pub struct Configuration {
         help = "Generates a Key that conforms to pazufa's format, then exits with success"
     )]
     pub generate_key: bool,
+
+    #[arg(long, help = "Force or ", default_value = "skip")]
+    pub replay: ReplayChoice,
 }
 impl Configuration {
     pub const PUBLIC_URL_DEFAULT: &str = "http://localhost:80";
