@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO si_tombstone (api_id, delete_time) VALUES ($1, now()) ON CONFLICT (api_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cbe2c119386fe9f01a606398bb5281689bb93f95f4fa89521c257c16bfb4a0a5"
+}
