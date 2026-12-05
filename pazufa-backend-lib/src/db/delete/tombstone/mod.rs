@@ -31,7 +31,7 @@ pub async fn log_vorgang_deletion_for_api_id<'e, E: PgExecutor<'e>>(
     .fetch_one(executor)
     .await?;
     check_large_tables!(
-        record.rows.ok_or(sqlx::Error::RowNotFound)? as usize,
+        usize::try_from(record.rows.ok_or(sqlx::Error::RowNotFound)?)?,
         "vg_tombstone"
     );
     Ok(())
@@ -51,7 +51,7 @@ pub async fn log_bulk_delete_vorgang<'e, E: PgExecutor<'e>>(
     .fetch_one(executor)
     .await?;
     check_large_tables!(
-        record.rows.ok_or(sqlx::Error::RowNotFound)? as usize,
+        usize::try_from(record.rows.ok_or(sqlx::Error::RowNotFound)?)?,
         "vg_tombstone"
     );
     Ok(())
@@ -70,7 +70,7 @@ pub async fn log_dokument_deletion_for_api_id<'e, E: PgExecutor<'e>>(
     .fetch_one(executor)
     .await?;
     check_large_tables!(
-        record.rows.ok_or(sqlx::Error::RowNotFound)? as usize,
+        usize::try_from(record.rows.ok_or(sqlx::Error::RowNotFound)?)?,
         "dk_tombstone"
     );
     Ok(())
@@ -90,7 +90,7 @@ pub async fn log_bulk_delete_dokument<'e, E: PgExecutor<'e>>(
     .fetch_one(executor)
     .await?;
     check_large_tables!(
-        record.rows.ok_or(sqlx::Error::RowNotFound)? as usize,
+        usize::try_from(record.rows.ok_or(sqlx::Error::RowNotFound)?)?,
         "dk_tombstone"
     );
     Ok(())
@@ -109,7 +109,7 @@ pub async fn log_sitzung_deletion_for_api_id<'e, E: PgExecutor<'e>>(
     .fetch_one(executor)
     .await?;
     check_large_tables!(
-        record.rows.ok_or(sqlx::Error::RowNotFound)? as usize,
+        usize::try_from(record.rows.ok_or(sqlx::Error::RowNotFound)?)?,
         "si_tombstone"
     );
     Ok(())
@@ -129,7 +129,7 @@ pub async fn log_bulk_delete_sitzung<'e, E: PgExecutor<'e>>(
     .fetch_one(executor)
     .await?;
     check_large_tables!(
-        record.rows.ok_or(sqlx::Error::RowNotFound)? as usize,
+        usize::try_from(record.rows.ok_or(sqlx::Error::RowNotFound)?)?,
         "si_tombstone"
     );
     Ok(())
