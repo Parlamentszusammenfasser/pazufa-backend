@@ -136,13 +136,13 @@ pub async fn sync_sitzung(
                     ta,
                 )
                 .await?;
-            Ok(vector
-                .into_iter()
-                .filter_map(|sitzung| {
-                    let api_id = sitzung.api_id?;
-                    Some(BulkOperation::index(sitzung).id(api_id).into())
-                })
-                .collect())
+                Ok(vector
+                    .into_iter()
+                    .filter_map(|sitzung| {
+                        let api_id = sitzung.api_id?;
+                        Some(BulkOperation::index(sitzung).id(api_id).into())
+                    })
+                    .collect())
             },
         ));
         let vdelh = tokio::spawn(fetch_loop(
@@ -194,13 +194,13 @@ pub async fn sync_dokument(
                     ta,
                 )
                 .await?;
-            Ok(vector
-                .into_iter()
-                .filter_map(|dokument| {
-                    let api_id = dokument.api_id?;
-                    Some(BulkOperation::index(dokument).id(api_id).into())
-                })
-                .collect())
+                Ok(vector
+                    .into_iter()
+                    .filter_map(|dokument| {
+                        let api_id = dokument.api_id?;
+                        Some(BulkOperation::index(dokument).id(api_id).into())
+                    })
+                    .collect())
             },
         ));
         let vdelh = tokio::spawn(fetch_loop(

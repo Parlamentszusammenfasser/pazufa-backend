@@ -69,13 +69,10 @@ async fn sitzung_delete(
         }
     }
 
-    match pazufa_backend_lib::db::delete::delete_sitzung_by_api_id(
-        path_params.api_id,
-        &mut *tx,
-    )
-    .await
+    match pazufa_backend_lib::db::delete::delete_sitzung_by_api_id(path_params.api_id, &mut *tx)
+        .await
     {
-        Ok(()) => {},
+        Ok(()) => {}
         Err(e) => {
             warn!("Delete unsuccessful: {e}");
             return DeleteResponse::Error(e.to_string());
@@ -86,7 +83,7 @@ async fn sitzung_delete(
         Err(e) => {
             warn!("Delete unsuccessful: {e}");
             DeleteResponse::Error(e.to_string())
-        },
+        }
     }
 }
 
