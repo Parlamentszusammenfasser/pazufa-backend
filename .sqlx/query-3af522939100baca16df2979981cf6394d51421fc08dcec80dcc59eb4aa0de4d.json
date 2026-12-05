@@ -104,6 +104,17 @@
       },
       {
         "ordinal": 9,
+        "name": "degraded",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "vorgang",
+            "name": "degraded"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "value",
         "type_info": "Varchar",
         "origin": {
@@ -128,6 +139,7 @@
       false,
       false,
       true,
+      false,
       false,
       false
     ]

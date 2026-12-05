@@ -452,27 +452,6 @@ pub struct PazufaServer {
     pub tracks: Arc<Tracks>,
 }
 pub type LTZFArc = std::sync::Arc<PazufaServer>;
-impl PazufaServer {
-    #[must_use]
-    pub fn new(sqlx_db: sqlx::PgPool, config: Configuration, logging: Logging) -> Self {
-        #[cfg(feature = "track-validation")]
-        let track = Tracks::new(&config.track_path);
-        #[cfg(feature = "track-validation")]
-        let stats = Statistics::new(&config.track_path);
-
-        #[cfg(not(feature = "track-validation"))]
-        let stats = Statistics::new();
-
-        Self {
-            config,
-            sqlx_db,
-            logging,
-            statistics: Arc::new(stats),
-            #[cfg(feature = "track-validation")]
-            tracks: Arc::new(track),
-        }
-    }
-}
 
 #[derive(Debug, PartialEq)]
 pub struct PaginationResponsePart {

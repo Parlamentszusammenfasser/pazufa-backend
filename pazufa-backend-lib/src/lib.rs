@@ -26,8 +26,8 @@ use std::fmt::Debug;
 
 #[derive(Clone, Copy, Default, Debug, ValueEnum)]
 pub enum ReplayChoice {
-    Hard,
-    Soft,
+    WriteOut,
+    Standard,
     #[default]
     Skip,
 }

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM sitzung\n        ORDER BY id\n        LIMIT  $1::int8 / $2 + 1\n        OFFSET $1::int8 / $2 * $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sitzung",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ca76bf18755a251512e7d9f350b5ff1ab0baeb0cee228d824e65cf197b87d0c9"
+}

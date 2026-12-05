@@ -6,11 +6,12 @@
     clippy::too_many_lines,
     reason = "just a testing mod will largely be replaced with arbitrary anyways at some point"
 )]
+use crate::utils::status::Statistics;
 use crate::utils::tracing::Logging;
 use crate::{Configuration, PazufaServer};
 use sha256::digest;
 use sqlx::SqlSafeStr;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 static MASTER_URL: LazyLock<String> = LazyLock::new(|| {
     dotenvy::dotenv().ok();
@@ -97,15 +98,17 @@ impl TestSetup {
         Self {
             name: dbname,
             create_pool,
-            server: PazufaServer::new(
-                pool,
-                Configuration {
+            server: PazufaServer {
+                config: Configuration {
                     per_object_scraper_log_size: 5,
                     track_path: "tracks.toml".to_owned(),
                     ..Default::default()
                 },
+                sqlx_db: pool,
                 logging,
-            ),
+                tracks: Arc::new(pazufa_models::tracks::Tracks::new("tracks.toml")),
+                statistics: Arc::new(Statistics::new("tracks.toml")),
+            },
         }
     }
     pub(crate) async fn teardown(&self) {

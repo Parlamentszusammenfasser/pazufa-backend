@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.api_id FROM rel_sitzung_doks rsd\n        INNER JOIN dokument d ON d.id = rsd.did\n        WHERE rsd.sid = $1\n        ORDER BY d.id ASC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "api_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dokument",
+            "name": "api_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a7f5b0d7f0a8f979e33a695071ca9b36f9e528de84857e23bcb3fa9329390e43"
+}

@@ -32,7 +32,7 @@ trap ':' INT
 
 # DWARF unwinding: the binary is not built with frame pointers, so --call-graph fp
 # would produce broken stacks.
-perf record -F 99 --call-graph dwarf -p "$PID" -o "$RECORD_NAME.data" || true
+perf record -F 999 --call-graph dwarf -p "$PID" -o "$RECORD_NAME.data" || true
 
 trap - INT
 

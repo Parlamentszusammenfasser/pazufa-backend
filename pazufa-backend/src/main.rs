@@ -7,9 +7,11 @@ use axum::{extract::DefaultBodyLimit, http::Method, routing::get};
 use clap::Parser;
 use pazufa_backend_lib::api::PazufaServer;
 use pazufa_backend_lib::utils::replay;
+use pazufa_backend_lib::utils::status::Statistics;
 use pazufa_backend_lib::utils::{shutdown_signal, tracing::Logging};
 use pazufa_backend_lib::{Configuration, ReplayChoice};
 use pazufa_models::auth::{APIKey, Argon2KeyGenerator, generate_salt};
+use pazufa_models::tracks::Tracks;
 use sqlx::{PgTransaction, SqlSafeStr};
 use std::process::exit;
 use std::sync::Arc;
@@ -407,9 +409,12 @@ async fn main() -> Result<()> {
     tracing::info!("Connecting to Database...");
     let sqlx_db = init_db_conn(&config).await?;
 
+    tracing::info!("Parsing Tracks...");
+    let tracks = Tracks::new(&config.track_path);
+
     tracing::info!("Checking for Version Upgrade...");
     if !matches!(config.replay, ReplayChoice::Skip) {
-        Box::pin(replay::replay_vorgang_database(config.replay, &sqlx_db)).await?;
+        Box::pin(replay::replay_all(config.replay, &tracks, &sqlx_db)).await?;
     }
 
     tracing::info!("Starting the Initialisation...");
@@ -426,8 +431,17 @@ async fn main() -> Result<()> {
     initialize_readonly_user(config.read_only_dbpass.clone(), &mut tx).await?;
     tx.commit().await?;
     tracing::debug!("Master Key initialized");
+    tracing::debug!("DB RO User initialized");
 
-    let state = Arc::new(PazufaServer::new(sqlx_db, config, logging));
+    let statistics = Statistics::new(&config.track_path);
+    let state = Arc::new(PazufaServer {
+        sqlx_db,
+        config,
+        logging,
+        statistics: Arc::new(statistics),
+        #[cfg(feature = "track-validation")]
+        tracks: Arc::new(tracks),
+    });
     tracing::debug!("Server State Constructed");
 
     // Init Axum router
