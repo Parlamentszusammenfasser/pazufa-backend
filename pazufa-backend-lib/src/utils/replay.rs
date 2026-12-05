@@ -1,23 +1,21 @@
 use crate::{PazufaError, ReplayChoice, Result};
 use sqlx::PgPool;
+use std::sync::atomic::{AtomicI64, Ordering as AOrd};
 use std::sync::{Arc, RwLock};
 use tokio::io::AsyncWriteExt;
 use tracing::instrument;
 
-const REPLAY_RECORD_NAME: &str = "deser_failures.jsonl";
+const REPLAY_RECORD_NAME: &str = "deser_failures";
+const CHANNEL_BUFFER: usize = 512;
 
 #[derive(Clone)]
 struct Numbers {
     part_id: i32,
     num_partitions: i32,
     count: i64,
-    success: Arc<RwLock<i64>>,
-    errors: Arc<RwLock<i64>>,
-    fatals: Arc<RwLock<i64>>,
-}
-
-fn locked_ctr(ctr: &Arc<RwLock<i64>>) -> i64 {
-    ctr.read().map_or(-1i64, |x| *x)
+    success: Arc<AtomicI64>,
+    errors: Arc<AtomicI64>,
+    fatals: Arc<AtomicI64>,
 }
 
 // follows the inclusivity convention of 0..max
@@ -55,15 +53,14 @@ async fn check_partition(
 
         match result {
             Ok(Ok(_)) => {
-                *nums.success.write().map_err(|e| {
-                    PazufaError::other(format!("Write Locking success counter failed: {e}"))
-                })? += 1;
-                tracing::debug!(api_id = %vg.api_id, s=%locked_ctr(&nums.success), e=%locked_ctr(&nums.errors), f=%locked_ctr(&nums.fatals), "Success");
+                nums.success.fetch_add(1, AOrd::Relaxed);
+                tracing::debug!(api_id = %vg.api_id, s=%nums.success.load(AOrd::Relaxed), 
+                    e=%nums.errors.load(AOrd::Relaxed), f=%nums.fatals.load(AOrd::Relaxed), "Success");
             }
             Ok(Err(e)) => {
                 let api_id = vg.api_id;
-                tx.send(vg).await.map_err(|e| PazufaError::Other {
-                    message: format!("Tokio Sender is out of memory: {e}"),
+                tx.send(vg).await.map_err(|e| {
+                    PazufaError::other(format!("Tokio Sender is out of memory: {e}"))
                 })?;
 
                 if matches!(mode, ReplayChoice::Hard) {
@@ -71,19 +68,16 @@ async fn check_partition(
                         .execute(&mut *ta)
                         .await?;
                 }
-                *nums.errors.write().map_err(|e| {
-                    PazufaError::other(format!("Write Locking success counter failed: {e}"))
-                })? += 1;
-                tracing::warn!(
-                    api_id = %api_id, s=%locked_ctr(&nums.success), e=%locked_ctr(&nums.errors), f=%locked_ctr(&nums.fatals),
+                nums.errors.fetch_add(1, AOrd::Relaxed);
+                tracing::warn!(api_id = %api_id, s=%nums.success.load(AOrd::Relaxed),
+                    e=%nums.errors.load(AOrd::Relaxed), f=%nums.fatals.load(AOrd::Relaxed),
                     "Vorgang Failed to re-deserialize, will be written out: {e}"
                 );
             }
             Err(e) => {
-                *nums.fatals.write().map_err(|e| {
-                    PazufaError::other(format!("Write Locking success counter failed: {e}"))
-                })? += 1;
-                tracing::error!(api_id = %vg.api_id, s=%locked_ctr(&nums.success), e=%locked_ctr(&nums.errors), f=%locked_ctr(&nums.fatals),
+                nums.fatals.fetch_add(1, AOrd::Relaxed);
+                tracing::error!(api_id = %vg.api_id, s=%nums.success.load(AOrd::Relaxed), 
+                    e=%nums.errors.load(AOrd::Relaxed), f=%nums.fatals.load(AOrd::Relaxed),
                     "Failed to Serialize. This indicates a bad DB state: {e}");
             }
         }
@@ -108,15 +102,15 @@ async fn recv_closure(mut rx: tokio::sync::mpsc::Receiver<pazufa_models::Vorgang
 /// # Errors
 /// Can Fail due to database errors, file System errors or fatal deserialization failures
 pub async fn replay_vorgang_database(mode: ReplayChoice, pool: &PgPool) -> Result<()> {
-    let (tx, rx) = tokio::sync::mpsc::channel(512);
+    let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER);
     let count: i64 = sqlx::query_scalar!("SELECT COUNT(1) as \"count!: i64\" FROM vorgang")
         .fetch_one(pool)
         .await?;
     let nums = Numbers {
         count,
-        errors: Arc::new(RwLock::new(0i64)),
-        success: Arc::new(RwLock::new(0i64)),
-        fatals: Arc::new(RwLock::new(0i64)),
+        errors: Arc::new(AtomicI64::new(0)),
+        success: Arc::new(AtomicI64::new(0)),
+        fatals: Arc::new(AtomicI64::new(0)),
         part_id: 0,
         num_partitions: 4,
     };
