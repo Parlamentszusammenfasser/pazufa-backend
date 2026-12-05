@@ -120,12 +120,16 @@ async fn main() -> Result<()> {
     let connection_pool =
         SingleNodeConnectionPool::new(elasticsearch::http::Url::parse(&config.es_url)?);
     let credentials = match (&config.es_user, &config.es_pass, &config.es_apikey) {
-        (Some(_), Some(_), Some(_)) => bail!(
-            "Ambiguous authentication Credentials: Please use either user/password or api key based auth"
-        ),
         (Some(u), Some(p), None) => Credentials::Basic(u.clone(), p.clone()),
         (None, None, Some(api_key)) => Credentials::ApiKey("ApiKey".into(), api_key.clone()),
-        _ => bail!("Incomplete Authentication Credentials"),
+        (Some(_), Some(_), Some(_)) | (None, Some(_), Some(_)) | (Some(_), None, Some(_)) => {
+            bail!(
+                "Ambiguous authentication Credentials: Please use either user/password or api key based auth"
+            )
+        }
+        (Some(_), None, None) | (None, Some(_), None) | (None, None, None) => {
+            bail!("Incomplete Authentication Credentials")
+        }
     };
     let transport_builder = TransportBuilder::new(connection_pool).auth(credentials);
     let elasticsearch_client = Arc::new(Elasticsearch::new(transport_builder.build()?));
