@@ -1,25 +1,32 @@
-use crate::{Config, es::EsClient};
+use crate::Config;
 use anyhow::Result;
+use elasticsearch::{BulkOperation, BulkOperations, BulkParts, Elasticsearch};
 use pazufa_backend_lib::db::retrieve;
+use serde::Serialize;
 use sqlx::{PgPool, PgTransaction};
 use std::sync::Arc;
+use tokio::sync::mpsc::Receiver;
 use tokio::sync::mpsc::Sender;
 
 type TSType = chrono::DateTime<chrono::Utc>;
 const PER_PAGE_MAX: u32 = 10;
 const CHANNEL_BUFFER_SIZE: usize = 100;
 
-pub async fn fetch_loop<BackendCall, Object: Sized + Sync + Send + 'static>(
+pub async fn fetch_loop<
+    BackendCall,
+    B: Sized + Sync + Send,
+    T: Into<BulkOperation<B>> + Sync + Send + 'static,
+>(
     db_pool: Arc<PgPool>,
-    tx: Sender<Vec<Object>>,
+    tx: Sender<Vec<T>>,
     mut closure: BackendCall,
 ) -> Result<()>
 where
-    BackendCall: AsyncFnMut(u32, &mut PgTransaction<'_>) -> Result<Vec<Object>>,
+    BackendCall: AsyncFnMut(u32, &mut PgTransaction<'_>) -> Result<Vec<T>>,
 {
     let mut ta = db_pool.begin().await?;
     for i in 1.. {
-        let objects: Vec<Object> = closure(i, &mut ta).await?;
+        let objects: Vec<T> = closure(i, &mut ta).await?;
         if objects.is_empty() {
             break;
         }
@@ -29,10 +36,30 @@ where
     Ok(())
 }
 
+async fn send_batches<B: Serialize, T: Into<BulkOperation<B>>>(
+    es_client: Arc<Elasticsearch>,
+    index_name: String,
+    mut receiver: Receiver<Vec<T>>,
+) -> Result<()> {
+    let bulk_parts = BulkParts::Index(&index_name);
+    while let Some(ops) = receiver.recv().await {
+        let mut bulk_operations = BulkOperations::new();
+        for op in ops {
+            bulk_operations.push(op)?;
+        }
+        let _ = es_client
+            .bulk(bulk_parts.clone())
+            .body(vec![bulk_operations])
+            .send()
+            .await?;
+    }
+    Ok(())
+}
+
 pub async fn sync_vorgang(
     config: &Config,
     last_mod: TSType,
-    es_client: Arc<EsClient>,
+    es_client: Arc<Elasticsearch>,
     db_pool: Arc<PgPool>,
 ) -> Result<()> {
     if let Some(ref index_name) = config.index_vorgang {
@@ -51,14 +78,16 @@ pub async fn sync_vorgang(
                 ta,
             )
             .await?;
-            Ok(vector)
+            Ok(vector
+                .into_iter()
+                .map(|vorgang| {
+                    let api_id = vorgang.api_id;
+                    BulkOperation::index(vorgang).id(api_id)
+                })
+                .collect())
         }));
         // vorgang index join handle
-        let vindexjh = tokio::spawn(crate::es::receive_batches(
-            index_name.clone(),
-            rx,
-            Arc::clone(&es_client),
-        ));
+        let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
         tokio::join!(vfetchjh, vindexjh).1??;
         tracing::info!("Indexing finished");
     } else {
@@ -70,7 +99,7 @@ pub async fn sync_vorgang(
 pub async fn sync_sitzung(
     config: &Config,
     last_mod: TSType,
-    es_client: Arc<EsClient>,
+    es_client: Arc<Elasticsearch>,
     db_pool: Arc<PgPool>,
 ) -> Result<()> {
     if let Some(ref index_name) = config.index_sitzungen {
@@ -89,14 +118,16 @@ pub async fn sync_sitzung(
                 ta,
             )
             .await?;
-            Ok(vector)
+            Ok(vector
+                .into_iter()
+                .filter_map(|sitzung| {
+                    let api_id = sitzung.api_id?;
+                    Some(BulkOperation::index(sitzung).id(api_id))
+                })
+                .collect())
         }));
         // vorgang index join handle
-        let vindexjh = tokio::spawn(crate::es::receive_batches(
-            index_name.clone(),
-            rx,
-            Arc::clone(&es_client),
-        ));
+        let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
         tokio::join!(vfetchjh, vindexjh).1??;
         tracing::info!("Indexing finished");
     } else {
@@ -108,7 +139,7 @@ pub async fn sync_sitzung(
 pub async fn sync_dokument(
     config: &Config,
     last_mod: TSType,
-    es_client: Arc<EsClient>,
+    es_client: Arc<Elasticsearch>,
     db_pool: Arc<PgPool>,
 ) -> Result<()> {
     if let Some(ref index_name) = config.index_documents {
@@ -126,14 +157,16 @@ pub async fn sync_dokument(
                 ta,
             )
             .await?;
-            Ok(vector)
+            Ok(vector
+                .into_iter()
+                .filter_map(|dokument| {
+                    let api_id = dokument.api_id?;
+                    Some(BulkOperation::index(dokument).id(api_id))
+                })
+                .collect())
         }));
         // vorgang index join handle
-        let vindexjh = tokio::spawn(crate::es::receive_batches(
-            index_name.clone(),
-            rx,
-            Arc::clone(&es_client),
-        ));
+        let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
         tokio::join!(vfetchjh, vindexjh).1??;
         tracing::info!("Indexing finished");
     } else {

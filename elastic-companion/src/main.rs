@@ -1,10 +1,14 @@
 #![forbid(unsafe_code)]
 use anyhow::{Result, bail};
 use clap::{Parser, value_parser};
+use elasticsearch::{
+    Elasticsearch,
+    auth::Credentials,
+    http::transport::{SingleNodeConnectionPool, TransportBuilder},
+};
 use fetch::{sync_dokument, sync_sitzung, sync_vorgang};
 use std::sync::Arc;
 
-mod es;
 mod fetch;
 
 /// Directory of run record for our indices
@@ -113,7 +117,22 @@ async fn main() -> Result<()> {
     let mut last_mod = config
         .reindex_since
         .unwrap_or(chrono::DateTime::parse_from_rfc3339("1940-01-01T00:00:00Z")?.to_utc());
-    let es_client = Arc::new(es::EsClient::new(&config.es_url, config).await?);
+    let connection_pool =
+        SingleNodeConnectionPool::new(elasticsearch::http::Url::parse(&config.es_url)?);
+    let credentials = match (&config.es_user, &config.es_pass, &config.es_apikey) {
+        (Some(u), Some(p), None) => Credentials::Basic(u.clone(), p.clone()),
+        (None, None, Some(api_key)) => Credentials::ApiKey("ApiKey".into(), api_key.clone()),
+        (Some(_), Some(_), Some(_)) | (None, Some(_), Some(_)) | (Some(_), None, Some(_)) => {
+            bail!(
+                "Ambiguous authentication Credentials: Please use either user/password or api key based auth"
+            )
+        }
+        (Some(_), None, None) | (None, Some(_), None) | (None, None, None) => {
+            bail!("Incomplete Authentication Credentials")
+        }
+    };
+    let transport_builder = TransportBuilder::new(connection_pool).auth(credentials);
+    let elasticsearch_client = Arc::new(Elasticsearch::new(transport_builder.build()?));
     let db_pool: Arc<sqlx::PgPool> = Arc::new(sqlx::PgPool::connect(&config.db_url).await?);
     let start = chrono::Utc::now();
     loop {
@@ -125,19 +144,19 @@ async fn main() -> Result<()> {
             tokio::spawn(sync_vorgang(
                 config,
                 last_mod,
-                Arc::clone(&es_client),
+                Arc::clone(&elasticsearch_client),
                 Arc::clone(&db_pool)
             )),
             tokio::spawn(sync_sitzung(
                 config,
                 last_mod,
-                Arc::clone(&es_client),
+                Arc::clone(&elasticsearch_client),
                 Arc::clone(&db_pool)
             )),
             tokio::spawn(sync_dokument(
                 config,
                 last_mod,
-                Arc::clone(&es_client),
+                Arc::clone(&elasticsearch_client),
                 Arc::clone(&db_pool)
             )),
         )
