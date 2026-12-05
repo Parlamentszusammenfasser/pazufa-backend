@@ -1,9 +1,7 @@
 use crate::Config;
 use anyhow::Result;
-use anyhow::anyhow;
 use elasticsearch::{BulkOperation, BulkOperations, BulkParts, Elasticsearch};
 use pazufa_backend_lib::db::retrieve;
-use pazufa_models as models;
 use serde::Serialize;
 use sqlx::{PgPool, PgTransaction};
 use std::sync::Arc;
@@ -47,7 +45,7 @@ async fn send_batches<B: Serialize, T: Into<BulkOperation<B>>>(
     while let Some(ops) = receiver.recv().await {
         let mut bulk_operations = BulkOperations::new();
         for op in ops {
-            bulk_operations.push(op);
+            bulk_operations.push(op)?;
         }
         let _ = es_client
             .bulk(bulk_parts.clone())
