@@ -733,13 +733,11 @@ dependencies = [
  "dotenvy",
  "elasticsearch",
  "pazufa-backend-lib",
- "pazufa-models",
  "serde",
  "sqlx",
  "tokio",
  "tracing",
  "tracing-subscriber",
- "uuid",
 ]
 
 [[package]]

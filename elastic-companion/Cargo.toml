@@ -12,7 +12,6 @@ clap     = { version = "4.5", features = ["derive", "env", "cargo"] }
 dotenvy  = "0.15"
 elasticsearch = "9.1.0-alpha.1"
 pazufa-backend-lib = { path = "../pazufa-backend-lib" }
-pazufa-models = { path = "../pazufa-models" }
 
 serde = { version = "1.0.229", features = ["derive", "alloc"] }
 sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "uuid", "chrono", "macros"], default-features = false }
@@ -20,7 +19,6 @@ sqlx = { version = "0.9", features = ["runtime-tokio", "postgres", "uuid", "chro
 tokio  = { version = "1.0", features = ["macros", "rt-multi-thread", "time", "signal"] }
 tracing            = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-uuid = "1.24.0"
 
 [lints]
 workspace = true
