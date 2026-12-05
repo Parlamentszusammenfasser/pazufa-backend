@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH inserted AS (INSERT INTO vg_tombstone (api_id, delete_time)\n                SELECT api_id, now() FROM vorgang where id = ANY($1::int4[])\n                 ON CONFLICT (api_id) DO NOTHING RETURNING *)\n                SELECT COUNT(*) as rows FROM vg_tombstone",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "57922258b16c1bd3e3585175638593292986a42b826e16b09377975b6e5f4ae8"
+}

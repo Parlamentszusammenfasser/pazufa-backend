@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH inserted AS (INSERT INTO dk_tombstone (api_id, delete_time)\n                SELECT api_id, now() FROM dokument where id = ANY($1::int4[])\n                 ON CONFLICT (api_id) DO NOTHING RETURNING *)\n                SELECT COUNT(*) as rows FROM dk_tombstone",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7f05233f370aaefb2acdc6c5267b4179a743b4f191000b5567ea8541edcad372"
+}

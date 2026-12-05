@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH inserted AS (INSERT INTO si_tombstone (api_id, delete_time) VALUES ($1, now())\n         ON CONFLICT (api_id) DO NOTHING RETURNING *)\n        SELECT COUNT(*) as rows FROM si_tombstone",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9e0a399232f7fa57fb5f12dd1bc75ea82eb8f9597e28a231d5f9bc99c8717454"
+}
