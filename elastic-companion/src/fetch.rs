@@ -85,8 +85,11 @@ pub async fn sync_vorgang(
             )
             .await?;
             Ok(vector
-                .iter()
-                .map(|vorgang| BulkOperation::index(vorgang.clone()).id(vorgang.api_id))
+                .into_iter()
+                .map(|vorgang| {
+                    let api_id = vorgang.api_id;
+                    BulkOperation::index(vorgang).id(api_id)
+                })
                 .collect())
         }));
         // vorgang index join handle
@@ -122,9 +125,10 @@ pub async fn sync_sitzung(
             )
             .await?;
             Ok(vector
-                .iter()
+                .into_iter()
                 .filter_map(|sitzung| {
-                    Some(BulkOperation::index(sitzung.clone()).id(sitzung.api_id?))
+                    let api_id = sitzung.api_id?;
+                    Some(BulkOperation::index(sitzung).id(api_id))
                 })
                 .collect())
         }));
@@ -160,9 +164,10 @@ pub async fn sync_dokument(
             )
             .await?;
             Ok(vector
-                .iter()
+                .into_iter()
                 .filter_map(|dokument| {
-                    Some(BulkOperation::index(dokument.clone()).id(dokument.api_id?))
+                    let api_id = dokument.api_id?;
+                    Some(BulkOperation::index(dokument).id(api_id))
                 })
                 .collect())
         }));
