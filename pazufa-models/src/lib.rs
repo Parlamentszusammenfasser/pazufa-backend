@@ -31,6 +31,7 @@ pub mod sitzung;
 pub mod tracks;
 pub mod vorgang;
 
+pub use argon2::password_hash;
 pub use auth::{APIKey, APIKeyGenerator, APIKeyMetadata, HashAlgorithm, KeyTag};
 pub use dokument::{
     Dokument, DokumentHash, DokumentOrApiId, FTMDokumentPages, HashWrapper, ZusammenfassungWrapper,

@@ -28,7 +28,7 @@ pub enum DataValidationError {
 
     #[snafu(display("Password Hashing Issue"))]
     PasswordHashing {
-        source: argon2::password_hash::Error,
+        source: pazufa_models::password_hash::Error,
     },
     #[snafu(display("Format error decoding this base64-expression"))]
     Base64Decode { source: base64::DecodeError },
@@ -83,7 +83,7 @@ error_from!(
 );
 error_from!(uuid::Error, Validation, DataValidationError, UuidParse);
 error_from!(
-    argon2::password_hash::Error,
+    pazufa_models::password_hash::Error,
     Validation,
     DataValidationError,
     PasswordHashing

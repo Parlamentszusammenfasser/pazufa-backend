@@ -24,7 +24,7 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
 
-mod auth;
+pub mod auth;
 mod autoren;
 mod dokument;
 mod enumeration;

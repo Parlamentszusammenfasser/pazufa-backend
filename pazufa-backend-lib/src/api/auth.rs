@@ -1,6 +1,8 @@
 use crate::db::retrieve::auth::get_api_key_metadata;
 use crate::utils::as_option;
 use crate::{PazufaServer, Result, error::PazufaError};
+use pazufa_models::password_hash::phc::Salt;
+
 use axum::extract::FromRequestParts;
 use axum::http::{StatusCode, request::Parts};
 use axum::response::{IntoResponse, Json, Response};
@@ -55,7 +57,7 @@ impl Claims {
         .fetch_optional(&server.sqlx_db)
         .await?
         {
-            let Ok(salt) = argon2::password_hash::phc::Salt::new(&salt) else
+            let Ok(salt) = Salt::new(&salt) else
             {
                 warn!("Could not create salt from provided bytes");
                 return Err(PazufaError::Other { message: "Could not create salt from provided bytes".to_string() });

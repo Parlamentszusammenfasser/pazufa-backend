@@ -11,6 +11,7 @@ argon2 = { version = "0.6.0", default-features = false, features = [
     "password-hash",
     "rand_core",
 ] }
+argon2_old = { package = "argon2", version = "=0.5.3" }
 axum = "0.8"
 
 base64 = "0.23.1"

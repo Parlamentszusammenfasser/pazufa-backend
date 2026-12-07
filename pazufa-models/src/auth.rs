@@ -426,6 +426,41 @@ mod test {
         }
     }
 
+    #[test]
+    fn argon2_0_5_and_0_6_produce_identical_out() {
+        let cases: [(&[u8], &[u8]); 3] = [
+            (b"strong psasword", b"somesalt"),
+            (b"password", b"othersaltp9oqzhrq"),
+            (b"pa\xc3\xa4ssw\xc3\xb6rd", b"AAAAAAAAAAAAAAAA"),
+        ];
+
+        for (password, salt) in cases {
+            let mut old_out = [0u8; 32];
+            let mut new_out = [0u8; 32];
+
+            argon2_old::Argon2::default()
+                .hash_password_into(password, salt, &mut old_out)
+                .expect("argon2_0_5");
+
+            argon2::Argon2::default()
+                .hash_password_into(password, salt, &mut new_out)
+                .expect("argon2_0_6");
+
+            assert_eq!(
+                old_out,
+                new_out,
+                "password={password:?} salt={}\n old={}\n new={}",
+                String::from_utf8_lossy(salt),
+                hex(&old_out),
+                hex(&new_out)
+            );
+        }
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        format!("{:?}", bytes.iter().map(|b| format!("{b:02x}")))
+    }
+
     #[deprecated(since = "0.3.3")]
     #[allow(deprecated, reason = "is deprecated itself")]
     mod legacy_util_auth_functions {
