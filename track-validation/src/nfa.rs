@@ -78,13 +78,17 @@ impl RegexNfa {
         tracing::info!(
             "NFA Constructed with {} states, estimated size: {} bytes",
             nfa.states.len(),
-            nfa.states.iter().fold(0usize, |accu, st| accu
-                + std::mem::size_of_val(st)
-                + st.transitions.len()
-                    * (std::mem::size_of::<InputChar>() + std::mem::size_of::<usize>()))
+            nfa.estimated_size()
         );
         tracing::debug!("{nfa}");
         nfa
+    }
+    pub fn estimated_size(&self) -> usize {
+        self.states.iter().fold(0usize, |accu, st| {
+            accu + std::mem::size_of_val(st)
+                + st.transitions.len()
+                    * (std::mem::size_of::<InputChar>() + 2 * std::mem::size_of::<usize>())
+        })
     }
     fn push_state(states: &mut Vec<State>) -> usize {
         states.push(State::default());

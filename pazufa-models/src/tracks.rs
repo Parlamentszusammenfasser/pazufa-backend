@@ -61,6 +61,11 @@ impl Tracks {
                 })
             })
             .collect();
+        let automaton_sizes = trackmap
+            .values()
+            .map(Regex::estimated_mem_size)
+            .sum::<usize>();
+        tracing::info!("Track automata take up roughly {automaton_sizes} Bytes");
         let sm: BTreeMap<_, char> = rt.stations.iter().map(|(k, v)| (*v, *k)).collect();
         Self {
             version: rt.version,
