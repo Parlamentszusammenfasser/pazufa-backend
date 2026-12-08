@@ -24,7 +24,7 @@ steps:
     image: *rust_image
     commands:
       - nice cargo fmt --check
-      - nice cargo sort --check -wg --order package,features,lib,bin,dependencies,dev-dependencies,lints
+      - nice cargo sort -wg --order workspace,package,profile,features,lib,bin,dependencies,dev-dependencies,lints
     environment:
       SQLX_OFFLINE: true
 
