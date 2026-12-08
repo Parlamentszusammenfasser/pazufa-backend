@@ -8,11 +8,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - There is an `order` parameter on the GET endpoints for vorgang and
   sitzung, but not calendar endpoints. The parameter can take the values
-  asc and desc
+  asc and desc, and reverses the current ordering with each. (#257)
+- There is now a configuration option to add the URL by which the
+  Backend is reachable from the outside, even through a reverse proxy.
+  This is necessary as a prerequisite for adding RSS/Atom feeds (#256)
+- There is a new script to help managing authentication with the backend
+  including: key creation, deletion, listing, status and rotation. The
+  Script is in ./scripts/auth_tool.py, and is interactive
+- There are two now config options for the database connection pool:
+  `DATABASE_CONNECTIONS_MIN` and `..._MAX` to configure the amount of
+  parallel connections the backend can have with the database. (#267)
+- The Elastic Companion can now be configured which index names it
+  should use for syncing objects. The env variables for that are called:
+  `PAZUFA_ELASTIC_COMPANION_INDEX_VORGANG`, `..._sitzung` and
+  `...dokument`. (#260)
 ### Changed
-- The order in which keys are returned is now in order of expiry, with
-  first expiry coming first
-
+- The order in which auth keys are returned is now in order of expiry, 
+  with first expiry coming first
+- The Dockerfile was switched from using emulation to cross-compilation
+  for building the arm64 image. That cuts down build times by roughly three
+  quarters. (#266)
+- Database Constraint Violations will now be reported as 409 CONFLICT
+  (#269)
+- The elastic Companion now uses the `elasticsearch` crate instead of
+  the custom reqwest client (#278)
+### Security
+- The Dockerfile now uses hash-pinned images with reduced dependencies
+  for the runtime container. (#266)
+### Removed
+- Mail Support was removed from the backend. The Configuration options
+  and environment variables required to do it were removed as well.
+  The backend cannot in any way reach out into the world.
+- bw-einsatz is now set to fail when deserializing a Vorgang
+### Fixes
+- The README and CONTRIBUTING md files gave deprecated information about
+  how to set up and develop with this backend. This has been updated
+  (#246)
+- There was a bug where Vorgang-Level schlagworte were not merged
+  correctly. That has been fixed (#253)
+- The Ratelimiting interval config env variables `REQUEST_LIMIT_INTERVAL`
+  was change to use milliseconds. The rate limit remains global to add a
+  layer of DOS protection. The ratelimit works by emptying a bucket of
+  `REQUEST_LIMIT_COUNT` tokens with each request, and every
+  `REQUEST_LIMIT_INTERVAL` ms adding a single new token to this bucket (#262)
+### Performance
+- The PUT / Merge performance should improve noticeably. A few
+  unnecessary clones were factored out (#263)
+### Impact on Scraper Maintainers
+- higher backend performance when pushing objects, meaning less
+  disconnects for large ones
+- bw-einsatz is now unavailable as Vorgangstyp. If you still use it,
+  discontinue and replace it with bu-antrag-bweinsatz
+### Impact on API Consumers
+- you can now switch the order in which results are returned with the
+  order={desc|asc} parameter
+### Impact on Hosting / Deployment
+- The Elastic Companion can now be configured which index names it
+  should use for syncing objects. The env variables for that are called:
+  `PAZUFA_ELASTIC_COMPANION_INDEX_VORGANG`, `..._sitzung` and
+  `...dokument`. (#260)
+- The new environment variable PUBLIC_URL can be filled with the outside
+  url (e.g. https://pazufa.de / https://staging.pazufa.de). This
+  currently has no effect, but will later be used
+- the Script under ./scripts/auth_tool.py is a helpful tool to create
+  update and delete keys. It is an interactive thing leading you through
+  the process.
+- The Ratelimiting interval config env variables `REQUEST_LIMIT_INTERVAL`
+  was change to use milliseconds. Please update the configuration
+  accordingly.
 
 ## [0.3.6 / Spec 0.2.9] - 2026-11-12
 ### Added
