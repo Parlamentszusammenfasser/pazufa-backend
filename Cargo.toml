@@ -1,16 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["pazufa-backend-lib", "pazufa-backend", "track-validation", "elastic-companion", "pazufa-models"]
-
-[profile.release]
-codegen-units = 1
-lto = "fat"
-strip = true
-
-[profile.profile-release]
-inherits = "release"
-strip = false
-debug = true
+members = [
+    "elastic-companion",
+    "pazufa-backend",
+    "pazufa-backend-lib",
+    "pazufa-models",
+    "track-validation",
+]
 
 [workspace.lints.clippy]
 correctness = { level = "deny", priority = -1 }
@@ -38,3 +34,13 @@ too_many_arguments = "warn"
 arithmetic_side_effects = "warn"
 type_complexity = "warn"
 expect_used = "warn"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+strip = true
+
+[profile.profile-release]
+inherits = "release"
+strip = false
+debug = true
