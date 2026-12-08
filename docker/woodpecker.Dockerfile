@@ -1,8 +1,8 @@
-FROM rust:1.99-bookworm AS base 
+FROM rust:1.100.1-bookworm AS base 
 
 LABEL maintainer="Benedikt Schäfer"
 LABEL description="Image for CI with Rust with some prebuilt toolings"
-LABEL version="1.4.0"
+LABEL version="1.5.0"
 
 ENV OPENAPI_GENERATOR_VERSION=7.20.0
 ARG OPENAPI_GENERATOR_VERSION=7.20.0
@@ -13,6 +13,7 @@ RUN rustup component add rustfmt
 RUN cargo install sqlx-cli  --no-default-features --features postgres,native-tls --locked
 RUN cargo install cargo-audit  --locked
 RUN cargo install cargo-machete --locked
+RUN cargo install cargo-sort --locked
 
 RUN apt update && apt install maven jq p7zip-full postgresql-client yq python3-requests -y --no-install-recommends
 RUN 7z -h
