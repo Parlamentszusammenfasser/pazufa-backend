@@ -804,16 +804,7 @@ pub(crate) mod test_failed_irl_scenarios {
             sachgebiete: vec![Sachgebiet::Normung, Sachgebiet::JagdFischerei],
             ..generate::default_vorgang()
         };
-        let _insert = super::vorgang_id_put(
-            &scenario.server,
-            1,
-            &params::ApiIdPathParam {
-                api_id: vorgang.api_id,
-            },
-            &vorgang,
-        )
-        .await
-        .expect("Failed to create Vorgang.");
+        let _insert = insert(&scenario, &vorgang).await;
 
         let vorgang = super::vorgang_get_by_id(
             &scenario.server,
@@ -869,16 +860,7 @@ pub(crate) mod test_failed_irl_scenarios {
             ..generate::default_vorgang()
         };
 
-        let _insert = super::vorgang_id_put(
-            &scenario.server,
-            1,
-            &params::ApiIdPathParam {
-                api_id: vorgang.api_id,
-            },
-            &vorgang,
-        )
-        .await
-        .expect("Failed to create Vorgang.");
+        let _ = insert(&scenario, &vorgang).await;
         let malformed_vorgang = models::Vorgang {
             stationen: vec![models::Station {
                 typ: models::Stationstyp::ParlAblehnung,
@@ -886,16 +868,7 @@ pub(crate) mod test_failed_irl_scenarios {
             }],
             ..vorgang.clone()
         };
-        let fail = super::vorgang_id_put(
-            &scenario.server,
-            1,
-            &params::ApiIdPathParam {
-                api_id: malformed_vorgang.api_id,
-            },
-            &malformed_vorgang,
-        )
-        .await
-        .expect("Expected bad request");
+        let fail = insert(&scenario, &malformed_vorgang).await;
         assert!(matches!(fail, api::PutResponse::BadReq(..)));
 
         let fetched_vorgang = super::vorgang_get_by_id(
@@ -937,16 +910,7 @@ pub(crate) mod test_failed_irl_scenarios {
             }],
             ..generate::default_vorgang()
         };
-        let _insert = super::vorgang_id_put(
-            &scenario.server,
-            1,
-            &params::ApiIdPathParam {
-                api_id: vorgang.api_id,
-            },
-            &vorgang,
-        )
-        .await
-        .expect("Failed to create Vorgang.");
+        let _ = insert(&scenario, &vorgang).await;
 
         let retr_vorgang = super::vorgang_get_by_id(
             &scenario.server,
@@ -993,16 +957,7 @@ pub(crate) mod test_failed_irl_scenarios {
             stationen: vec![generate::default_station()],
             ..generate::default_vorgang()
         };
-        let _insert = super::vorgang_id_put(
-            &scenario.server,
-            1,
-            &params::ApiIdPathParam {
-                api_id: vorgang.api_id,
-            },
-            &vorgang,
-        )
-        .await
-        .expect("Failed to create Vorgang.");
+        let _ = insert(&scenario, &vorgang).await;
 
         let retr_vorgang = super::vorgang_get_by_id(
             &scenario.server,
@@ -1031,26 +986,8 @@ pub(crate) mod test_failed_irl_scenarios {
             titel: String::new(),
             ..Default::default()
         };
-        let _insert = super::vorgang_id_put(
-            &scenario.server,
-            1,
-            &params::ApiIdPathParam {
-                api_id: broken_vg.api_id,
-            },
-            &broken_vg,
-        )
-        .await
-        .expect("Failed to create Vorgang.");
-        let _insert = super::vorgang_id_put(
-            &scenario.server,
-            1,
-            &params::ApiIdPathParam {
-                api_id: default_vg.api_id,
-            },
-            &default_vg,
-        )
-        .await
-        .expect("Failed to create Vorgang.");
+        let _ = insert(&scenario, &broken_vg).await;
+        let _ = insert(&scenario, &default_vg).await;
         // mark as degraded
         let () = Box::pin(crate::utils::replay::replay_all(
             crate::ReplayMode::Standard,
@@ -1081,15 +1018,14 @@ pub(crate) mod test_failed_irl_scenarios {
         assert_eq!(body.len(), 2);
         assert_eq!(prp.x_total_count, 2);
         // single healthy
-        let ListingGetResponse::Success { body, prp, .. } = getter(DegradationState::Healthy).await
+        let ListingGetResponse::Success { body, .. } = getter(DegradationState::Healthy).await
         else {
             panic!();
         };
         assert_eq!(body.len(), 1);
         assert_eq!(body[0].api_id, default_vg.api_id);
         // single degraded
-        let ListingGetResponse::Success { body, prp, .. } =
-            getter(DegradationState::Degraded).await
+        let ListingGetResponse::Success { body, .. } = getter(DegradationState::Degraded).await
         else {
             panic!();
         };
