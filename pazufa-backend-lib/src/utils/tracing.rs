@@ -2,14 +2,8 @@
     clippy::expect_used,
     reason = "All code runs at server startup, so cannot cause runtime failure."
 )]
-// TODO:
-// 1. DONE console logging according to RUST_LOG (already exists)
-// 2. DONE error logging for everything {warn, error}
-// 3. a subscriber that catches the (for now) email warnings (`Actionable`)
-// 4. DONE a subscriber that logs object creations, deletions and merges
 
 use std::path::PathBuf;
-use tracing::info;
 use tracing_subscriber::{Layer, registry::LookupSpan};
 
 #[derive(Clone, Copy, Debug)]
@@ -72,6 +66,7 @@ impl Logging {
     /// # Panics
     /// Can panic if the log files cannot be created due to permission issues, full disks or other
     /// IO Errors
+    #[must_use]
     pub fn error_layer<S>(&self) -> Box<dyn Layer<S> + Send + Sync + 'static>
     where
         S: tracing::subscriber::Subscriber,
@@ -85,15 +80,13 @@ impl Logging {
             .with_line_number(true);
         if let Some(parent) = self.error_log.parent()
             && !parent.exists()
+            && let Err(e) = std::fs::create_dir_all(parent)
         {
-            info!("Directory {} does not exist, creating...", parent.display());
-            if let Err(e) = std::fs::create_dir_all(parent) {
-                panic!(
-                    "Insufficient permissions to create error log directory at {}: {}",
-                    parent.display(),
-                    e
-                );
-            }
+            panic!(
+                "Insufficient permissions to create error log directory at {}: {}",
+                parent.display(),
+                e
+            );
         }
 
         let file = fs::OpenOptions::new()
@@ -116,6 +109,7 @@ impl Logging {
     /// # Panics
     /// Can panic if the log files cannot be created due to permission issues, full disks or other
     /// IO Errors
+    #[must_use]
     pub fn object_log_layer<S>(&self) -> Box<dyn Layer<S> + Send + Sync + 'static>
     where
         S: tracing::subscriber::Subscriber,
@@ -130,15 +124,13 @@ impl Logging {
                 .with_line_number(true);
             if let Some(parent) = object_log.parent()
                 && !parent.exists()
+                && let Err(e) = std::fs::create_dir_all(parent)
             {
-                info!("Directory {} does not exist, creating...", parent.display());
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    panic!(
-                        "Insufficient permissions to create object log directory at {}: {}",
-                        parent.display(),
-                        e
-                    );
-                }
+                panic!(
+                    "Insufficient permissions to create object log directory at {}: {}",
+                    parent.display(),
+                    e
+                );
             }
 
             let file = fs::OpenOptions::new()

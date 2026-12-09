@@ -7,9 +7,7 @@ use pazufa_backend_lib::api::auth::Claims;
 use pazufa_backend_lib::api::{
     DeleteResponse, GetSingleResponse, ListingGetResponse, PutResponse, vorgang as libvg,
 };
-use pazufa_models::params::{
-    HeaderParams, IfModSince, ListOrder, VorgangGetQueryParams, XScraperId,
-};
+use pazufa_models::params::{HeaderParams, IfModSince, VorgangGetQueryParams, XScraperId};
 use pazufa_models::{self as models, APIScope, params};
 use std::sync::Arc;
 use tracing::{debug, warn};

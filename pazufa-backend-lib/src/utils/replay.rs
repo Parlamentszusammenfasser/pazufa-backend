@@ -3,7 +3,8 @@ use pazufa_models::tracks::Tracks;
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::sync::atomic::AtomicI64;
-const CHANNEL_BUFFER: usize = 512;
+
+const CHANNEL_BUFFER_SIZE: usize = 512;
 
 #[derive(Clone)]
 struct Numbers {
@@ -29,7 +30,7 @@ pub async fn replay_all(mode: ReplayMode, tracks: &Tracks, pool: &PgPool) -> Res
 }
 
 mod vorgang {
-    use super::{CHANNEL_BUFFER, Numbers};
+    use super::{CHANNEL_BUFFER_SIZE, Numbers};
     use crate::{PazufaError, ReplayMode, Result};
     use pazufa_models::tracks::Tracks;
     use sqlx::{PgPool, PgTransaction};
@@ -151,7 +152,6 @@ mod vorgang {
                 file.write_all(serde_json::to_string(&vg)?.as_bytes())
                     .await?;
                 file.write_all(std::slice::from_ref(&b'\n')).await?;
-                // TODO: compress as hard as you can
             }
         } else {
             while rx.recv().await.is_some() {}
@@ -160,8 +160,8 @@ mod vorgang {
     }
 
     pub(super) async fn replay(mode: ReplayMode, tracks: &Tracks, pool: &PgPool) -> Result<()> {
-        let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER);
-        let count: i64 = sqlx::query_scalar!("SELECT COUNT(1) as \"count!: i64\" FROM vorgang")
+        let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
+        let count: i64 = sqlx::query_scalar!("SELECT COUNT(*) as \"count!: i64\" FROM vorgang")
             .fetch_one(pool)
             .await?;
         let nums = Numbers {
@@ -192,7 +192,7 @@ mod vorgang {
 }
 
 mod sitzung {
-    use super::{CHANNEL_BUFFER, Numbers};
+    use super::{CHANNEL_BUFFER_SIZE, Numbers};
     use crate::{PazufaError, ReplayMode, Result};
     use sqlx::{PgPool, PgTransaction};
     use std::result::Result as SRes;
@@ -311,7 +311,7 @@ mod sitzung {
     }
 
     pub(super) async fn replay(mode: ReplayMode, pool: &PgPool) -> Result<()> {
-        let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER);
+        let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
         let count: i64 = sqlx::query_scalar!("SELECT COUNT(1) as \"count!: i64\" FROM sitzung")
             .fetch_one(pool)
             .await?;

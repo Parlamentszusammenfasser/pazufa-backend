@@ -348,8 +348,7 @@ fn initialize_logging(config: &Configuration, telemetry_guard: &TelemetryGuard) 
     );
     tracing_subscriber::registry()
         .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "RUST_LOG=info".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .with(tracing_subscriber::fmt::layer())
         .with(telemetry_guard.logging_layer_bridge())
@@ -425,8 +424,8 @@ async fn main() -> Result<()> {
     let tracks = Tracks::new(&config.track_path);
 
     tracing::info!("Checking for Version Upgrade...");
-    if !matches!(config.replay, ReplayMode::Skip) {
-        Box::pin(replay::replay_all(config.replay, &tracks, &sqlx_db)).await?;
+    if !matches!(config.replay_mode, ReplayMode::Skip) {
+        Box::pin(replay::replay_all(config.replay_mode, &tracks, &sqlx_db)).await?;
     }
 
     tracing::info!("Starting the Initialisation...");

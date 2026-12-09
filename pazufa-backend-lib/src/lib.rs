@@ -122,6 +122,14 @@ pub struct Configuration {
 
     #[arg(
         long,
+        env = "PAZUFA_REPLAY_MODE",
+        help = "Determines the Startup mode for running a re-deser check against the existing dataset",
+        default_value = "skip"
+    )]
+    pub replay_mode: ReplayMode,
+
+    #[arg(
+        long,
         help = "If you want to check the config before executing the server, run this and 
         the server will print it's configuration considering all inputs and then exit."
     )]
@@ -162,14 +170,6 @@ pub struct Configuration {
         help = "Endpoint to which logs are sent over OTLP tonic. You probably want a otel-collector here to split the different streams to their respective handler."
     )]
     pub logs_otel_endpoint: Option<String>,
-
-    #[arg(
-        long,
-        env = "REPLAY_MODE",
-        help = "Determines the Startup mode for running a re-deser check against the existing dataset",
-        default_value = "skip"
-    )]
-    pub replay: ReplayMode,
 }
 impl Configuration {
     pub const PUBLIC_URL_DEFAULT: &str = "http://localhost:80";
