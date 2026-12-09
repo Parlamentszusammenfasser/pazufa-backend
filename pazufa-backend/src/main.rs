@@ -412,8 +412,8 @@ async fn main() -> Result<()> {
     let tracks = Tracks::new(&config.track_path);
 
     tracing::info!("Checking for Version Upgrade...");
-    if !matches!(config.replay, ReplayMode::Skip) {
-        Box::pin(replay::replay_all(config.replay, &tracks, &sqlx_db)).await?;
+    if !matches!(config.replay_mode, ReplayMode::Skip) {
+        Box::pin(replay::replay_all(config.replay_mode, &tracks, &sqlx_db)).await?;
     }
 
     tracing::info!("Starting the Initialisation...");

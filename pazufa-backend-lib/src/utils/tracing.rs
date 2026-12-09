@@ -4,7 +4,6 @@
 )]
 
 use std::path::PathBuf;
-use tracing::info;
 use tracing_subscriber::{Layer, registry::LookupSpan};
 
 #[derive(Clone, Copy, Debug)]
