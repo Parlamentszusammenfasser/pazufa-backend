@@ -66,6 +66,7 @@ impl Logging {
     /// # Panics
     /// Can panic if the log files cannot be created due to permission issues, full disks or other
     /// IO Errors
+    #[must_use]
     pub fn error_layer<S>(&self) -> Box<dyn Layer<S> + Send + Sync + 'static>
     where
         S: tracing::subscriber::Subscriber,
@@ -79,14 +80,13 @@ impl Logging {
             .with_line_number(true);
         if let Some(parent) = self.error_log.parent()
             && !parent.exists()
+            && let Err(e) = std::fs::create_dir_all(parent)
         {
-            if let Err(e) = std::fs::create_dir_all(parent) {
-                panic!(
-                    "Insufficient permissions to create error log directory at {}: {}",
-                    parent.display(),
-                    e
-                );
-            }
+            panic!(
+                "Insufficient permissions to create error log directory at {}: {}",
+                parent.display(),
+                e
+            );
         }
 
         let file = fs::OpenOptions::new()
@@ -109,6 +109,7 @@ impl Logging {
     /// # Panics
     /// Can panic if the log files cannot be created due to permission issues, full disks or other
     /// IO Errors
+    #[must_use]
     pub fn object_log_layer<S>(&self) -> Box<dyn Layer<S> + Send + Sync + 'static>
     where
         S: tracing::subscriber::Subscriber,
@@ -123,14 +124,13 @@ impl Logging {
                 .with_line_number(true);
             if let Some(parent) = object_log.parent()
                 && !parent.exists()
+                && let Err(e) = std::fs::create_dir_all(parent)
             {
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    panic!(
-                        "Insufficient permissions to create object log directory at {}: {}",
-                        parent.display(),
-                        e
-                    );
-                }
+                panic!(
+                    "Insufficient permissions to create object log directory at {}: {}",
+                    parent.display(),
+                    e
+                );
             }
 
             let file = fs::OpenOptions::new()
