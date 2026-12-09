@@ -344,6 +344,11 @@ pub struct SGetQueryParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vgtyp: Option<models::Vorgangstyp>,
 
+    /// Allows filtering for data that is in a degraded state, i.e. was found to be faulty during
+    /// the startup data check
+    #[serde(default)]
+    pub degrad_state: DegradationState,
+
     /// The order the returned list will appear in. Can be ascending or descending
     #[serde(default)]
     pub order: ListOrder,
@@ -353,8 +358,21 @@ pub struct SGetQueryParams {
 #[into_params(parameter_in = Query)]
 pub struct ExpandQueryParam {
     /// if `true`, deliver documents as full, expanded objects instead of just their api id
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expand: Option<bool>,
+    #[serde(default)]
+    pub expand: bool,
+}
+
+/// Allows filtering for data that is in a degraded state, i.e. was found to be faulty during
+/// the startup data check
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema, Default)]
+pub enum DegradationState {
+    #[default]
+    #[serde(rename = "any")]
+    Any,
+    #[serde(rename = "healthy")]
+    Healthy,
+    #[serde(rename = "degraded")]
+    Degraded,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
@@ -393,6 +411,11 @@ pub struct VorgangGetQueryParams {
     /// Filter by legislative process type. Returns only items of the specified process type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vgtyp: Option<models::Vorgangstyp>,
+
+    /// Allows filtering for data that is in a degraded state, i.e. was found to be faulty during
+    /// the startup data check
+    #[serde(default)]
+    pub degrad_state: DegradationState,
 
     /// Page number for paginated results. Starts at 1.
     #[serde(skip_serializing_if = "Option::is_none")]

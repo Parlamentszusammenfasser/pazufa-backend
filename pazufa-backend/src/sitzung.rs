@@ -158,6 +158,7 @@ async fn s_get(
             since: range.since,
             until: range.until,
             vgid: query_params.vgid,
+            degraded: query_params.degrad_state,
         };
         let mut tx = server.sqlx_db.begin().await?;
         Ok(get_sitzung_by_parameter(
@@ -181,17 +182,12 @@ async fn s_get(
         }
     };
 
-    inner(
-        api_impl.as_ref(),
-        &ims,
-        &query_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("{e}");
-        SitzungListingResponse::Error(e.to_string())
-    })
+    inner(api_impl.as_ref(), &ims, &query_params, expand.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("{e}");
+            SitzungListingResponse::Error(e.to_string())
+        })
 }
 
 #[tracing::instrument(skip_all)]
@@ -223,17 +219,12 @@ async fn s_get_by_id(
         }
     };
 
-    libsitz::s_get_by_id(
-        api_impl.as_ref(),
-        &ims,
-        &path_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("{e}");
-        GetSingleResponse::Error(e.to_string())
-    })
+    libsitz::s_get_by_id(api_impl.as_ref(), &ims, &path_params, expand.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("{e}");
+            GetSingleResponse::Error(e.to_string())
+        })
 }
 
 #[cfg(test)]

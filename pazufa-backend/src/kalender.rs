@@ -109,13 +109,11 @@ async fn kal_date_get(
 
         let params = SitzungFilterParameters {
             parlament: Some(parlament),
-            gremium_like: None,
             since: dr.since,
             until: dr.until,
             if_mod_since: ims.if_modified_since,
-            vgid: None,
-            wp: None,
             ord: ListOrder::default(),
+            ..Default::default()
         };
         let mut tx = server.sqlx_db.begin().await?;
         Ok(get_sitzung_by_parameter(
@@ -142,7 +140,7 @@ async fn kal_date_get(
         path_params.datum,
         path_params.parlament,
         &query_params,
-        expand.expand.unwrap_or(false),
+        expand.expand,
     )
     .await
     .unwrap_or_else(|e| {
@@ -199,11 +197,11 @@ async fn kal_get(
             gremium_like: qparams.gr.clone(),
             parlament: qparams.p,
             if_mod_since: hparams.if_modified_since,
-            vgid: None,
             wp: qparams.wp,
             since: result.since,
             until: result.until,
             ord: ListOrder::default(),
+            ..Default::default()
         };
 
         Ok(get_sitzung_by_parameter(
@@ -224,17 +222,12 @@ async fn kal_get(
         return SitzungListingResponse::BadReq;
     };
 
-    inner(
-        api_impl.as_ref(),
-        &ims,
-        &query_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("Error: {e}");
-        SitzungListingResponse::Error(e.to_string())
-    })
+    inner(api_impl.as_ref(), &ims, &query_params, expand.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("Error: {e}");
+            SitzungListingResponse::Error(e.to_string())
+        })
 }
 
 #[cfg(test)]

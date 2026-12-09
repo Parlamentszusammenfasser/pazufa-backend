@@ -97,17 +97,12 @@ async fn vorgang_get(
         }
     };
 
-    libvg::vorgang_get(
-        api_impl.as_ref(),
-        &ims,
-        &query_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("{e}");
-        ListingGetResponse::Error(e.to_string())
-    })
+    libvg::vorgang_get(api_impl.as_ref(), &ims, &query_params, expand.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("{e}");
+            ListingGetResponse::Error(e.to_string())
+        })
 }
 
 #[utoipa::path(
@@ -138,17 +133,12 @@ async fn vorgang_get_by_id(
         }
     };
 
-    libvg::vorgang_get_by_id(
-        api_impl.as_ref(),
-        &ims,
-        &path_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("{e}");
-        GetSingleResponse::Error(e.to_string())
-    })
+    libvg::vorgang_get_by_id(api_impl.as_ref(), &ims, &path_params, expand.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("{e}");
+            GetSingleResponse::Error(e.to_string())
+        })
 }
 
 #[utoipa::path(
@@ -186,8 +176,6 @@ async fn vorgang_bulk_delete(
         // filter for api_ids
         let delete_set = db::retrieve::vorgang::vorgang_fetch_dbids(
             db::retrieve::VGGetParameters {
-                ord: ListOrder::default(),
-                if_mod_since: None,
                 inifch: qparams.fach,
                 iniorg: qparams.org,
                 inipsn: qparams.person,
@@ -198,6 +186,8 @@ async fn vorgang_bulk_delete(
                 upper_date: qparams.until,
                 vgtyp: qparams.vgtyp,
                 wp: qparams.wp.map(i32::from),
+                degraded: qparams.degrad_state,
+                ..Default::default()
             },
             &mut *tx,
         )

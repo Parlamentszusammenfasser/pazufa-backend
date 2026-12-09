@@ -2,7 +2,7 @@ use super::dokument::dokument_by_id;
 use crate::api::PaginationResponsePart;
 use crate::error::{DataValidationError, PazufaError, Result};
 use pazufa_models::enumerations::{Ressort, Sachgebiet};
-use pazufa_models::params::ListOrder;
+use pazufa_models::params::{DegradationState, ListOrder};
 use pazufa_models::{self as models, Zusammenfassungstupel};
 use std::str::FromStr;
 use uuid::Uuid;
@@ -22,6 +22,7 @@ pub struct VGGetParameters {
     pub iniorg: Option<String>,
     pub inifch: Option<String>,
     pub vgtyp: Option<models::Vorgangstyp>,
+    pub degraded: DegradationState,
     pub ord: ListOrder,
 }
 
@@ -100,6 +101,11 @@ pub async fn vorgang_fetch_dbids<'e, E: sqlx::PgExecutor<'e>>(
     filters: VGGetParameters,
     exec: E,
 ) -> Result<Vec<i32>> {
+    let deg = match filters.degraded {
+        DegradationState::Any => None,
+        DegradationState::Healthy => Some(false),
+        DegradationState::Degraded => Some(true),
+    };
     let mut vg_list: Vec<i32> = sqlx::query_scalar!(
         "WITH pre_table AS (
         SELECT vorgang.id, meta_last_modified, 
@@ -122,6 +128,7 @@ pub async fn vorgang_fetch_dbids<'e, E: sqlx::PgExecutor<'e>>(
 			AND  ($6::text IS NULL OR EXISTS(SELECT 1 FROM rel_vorgang_init rvi INNER JOIN autor a ON a.id = rvi.in_id WHERE a.fachgebiet  ILIKE CONCAT('%',$6::text,'%') AND rvi.vg_id = vorgang.id))
             AND ($10::text IS NULL OR $10 = rt.value)
             AND ($11::int4 IS NULL OR EXISTS(SELECT 1 FROM vg_sachgebiete sachgb INNER JOIN sachgebiet s ON s.id = sachgb.sg_id WHERE sachgb.vg_id = vorgang.id AND $11 = s.value))
+            AND ($12::boolean IS NULL OR $12 = vorgang.degraded)
         GROUP BY vorgang.id
         ORDER BY meta_last_modified 
         )
@@ -140,7 +147,8 @@ filters.if_mod_since,
 filters.lower_date,
 filters.upper_date,
 filters.rt.map(|x|x.to_string()),
-filters.sg.map(i32::from)
+filters.sg.map(i32::from),
+deg
     )
     .fetch_all(exec).await?;
     if filters.ord == ListOrder::Descending {
