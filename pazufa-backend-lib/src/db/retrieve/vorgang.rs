@@ -192,7 +192,6 @@ pub async fn vorgang_by_id(
     expand: bool,
     executor: &mut sqlx::PgTransaction<'_>,
 ) -> Result<models::Vorgang> {
-    tracing::trace!("Fetching vorgang with id {}", id);
     let pre_vg = sqlx::query!(
         "SELECT v.*, vt.value FROM vorgang v
         INNER JOIN vorgangstyp vt ON vt.id = v.typ
@@ -344,7 +343,6 @@ pub async fn station_by_id(
     expand: bool,
     executor: &mut sqlx::PgTransaction<'_>,
 ) -> Result<models::Station> {
-    tracing::trace!("Fetching station with id {}", id);
     let doks = if expand {
         let doks = sqlx::query_scalar!(
             "SELECT d.id FROM rel_station_dokument rsd
