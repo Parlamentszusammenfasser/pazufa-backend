@@ -2,7 +2,7 @@ use super::dokument::dokument_by_id;
 use crate::api::PaginationResponsePart;
 use crate::error::{PazufaError, Result};
 use pazufa_models as models;
-use pazufa_models::params::ListOrder;
+use pazufa_models::params::{DegradationState, ListOrder};
 use std::str::FromStr;
 use uuid::Uuid;
 
@@ -228,6 +228,7 @@ pub struct SitzungFilterParameters {
     pub vgid: Option<Uuid>,
     pub gremium_like: Option<String>,
     pub ord: ListOrder,
+    pub degraded: DegradationState,
 }
 
 /// Fetches Sitzung by a set of parameters
@@ -240,6 +241,11 @@ pub async fn sitzung_by_parameter(
     expand: bool,
     tx: &mut sqlx::PgTransaction<'_>,
 ) -> Result<(PaginationResponsePart, Vec<models::Sitzung>)> {
+    let deg = match params.degraded {
+        DegradationState::Any => None,
+        DegradationState::Healthy => Some(false),
+        DegradationState::Degraded => Some(true),
+    };
     let mut as_list : Vec<i32>= sqlx::query_scalar!(
         "WITH pre_table AS (
         SELECT a.id, meta_last_modified as lastmod, a.termin 
@@ -249,6 +255,7 @@ pub async fn sitzung_by_parameter(
 		WHERE p.value = COALESCE($1, p.value)
 		AND g.wp      = COALESCE($2, g.wp)
         AND ($6::text IS NULL OR g.name ILIKE CONCAT('%', $6, '%'))
+        AND ($8::boolean IS NULL OR $8 = a.degraded)
         ORDER BY meta_last_modified 
         ),
 	vgref AS   (
@@ -278,7 +285,8 @@ ORDER BY
         params.since,
         params.until,
         params.gremium_like,
-        params.vgid
+        params.vgid,
+        deg
     )
     .fetch_all(&mut **tx)
     .await?;

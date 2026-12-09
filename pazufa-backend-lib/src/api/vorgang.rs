@@ -83,6 +83,9 @@ pub async fn vorgang_put(
                     DataValidationError::MalformedVorgang { reason } => {
                         Ok(PutResponse::BadReq(reason.clone()))
                     }
+                    DataValidationError::PazufaModel {
+                        source: pazufa_models::error::Error::TrackValidation { error },
+                    } => Ok(PutResponse::BadReq(error.clone())),
                     _ => Err(e),
                 },
                 PazufaError::Database { source } => match &(**source) {

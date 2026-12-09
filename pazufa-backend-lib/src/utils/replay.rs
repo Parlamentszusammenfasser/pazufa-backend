@@ -145,15 +145,17 @@ mod vorgang {
         mode: ReplayMode,
         mut rx: tokio::sync::mpsc::Receiver<pazufa_models::Vorgang>,
     ) -> Result<()> {
-        let mut file = tokio::fs::File::create(REPLAY_RECORD_NAME).await?;
-        while let Some(vg) = rx.recv().await {
-            if matches!(mode, ReplayMode::WriteOut) {
+        if matches!(mode, ReplayMode::WriteOut) {
+            let mut file = tokio::fs::File::create(REPLAY_RECORD_NAME).await?;
+            while let Some(vg) = rx.recv().await {
                 file.write_all(serde_json::to_string(&vg)?.as_bytes())
                     .await?;
                 file.write_all(std::slice::from_ref(&b'\n')).await?;
+                // TODO: compress as hard as you can
             }
+        } else {
+            while rx.recv().await.is_some() {}
         }
-        // TODO: compress as hard as you can
         Ok(())
     }
 
@@ -294,15 +296,17 @@ mod sitzung {
         mode: ReplayMode,
         mut rx: tokio::sync::mpsc::Receiver<pazufa_models::Sitzung>,
     ) -> Result<()> {
-        let mut file = tokio::fs::File::create(REPLAY_RECORD_NAME).await?;
-        while let Some(vg) = rx.recv().await {
-            if matches!(mode, ReplayMode::WriteOut) {
+        if matches!(mode, ReplayMode::WriteOut) {
+            let mut file = tokio::fs::File::create(REPLAY_RECORD_NAME).await?;
+            while let Some(vg) = rx.recv().await {
                 file.write_all(serde_json::to_string(&vg)?.as_bytes())
                     .await?;
                 file.write_all(std::slice::from_ref(&b'\n')).await?;
             }
-        }
         // TODO: compress as hard as you can
+        } else {
+            while rx.recv().await.is_some() {}
+        }
         Ok(())
     }
 

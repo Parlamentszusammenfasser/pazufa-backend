@@ -109,13 +109,11 @@ async fn kal_date_get(
 
         let params = SitzungFilterParameters {
             parlament: Some(parlament),
-            gremium_like: None,
             since: dr.since,
             until: dr.until,
             if_mod_since: ims.if_modified_since,
-            vgid: None,
-            wp: None,
             ord: ListOrder::default(),
+            ..Default::default()
         };
         let mut tx = server.sqlx_db.begin().await?;
         Ok(get_sitzung_by_parameter(
@@ -199,11 +197,11 @@ async fn kal_get(
             gremium_like: qparams.gr.clone(),
             parlament: qparams.p,
             if_mod_since: hparams.if_modified_since,
-            vgid: None,
             wp: qparams.wp,
             since: result.since,
             until: result.until,
             ord: ListOrder::default(),
+            ..Default::default()
         };
 
         Ok(get_sitzung_by_parameter(
