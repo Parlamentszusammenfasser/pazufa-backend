@@ -2,11 +2,6 @@
     clippy::expect_used,
     reason = "All code runs at server startup, so cannot cause runtime failure."
 )]
-// TODO:
-// 1. DONE console logging according to RUST_LOG (already exists)
-// 2. DONE error logging for everything {warn, error}
-// 3. a subscriber that catches the (for now) email warnings (`Actionable`)
-// 4. DONE a subscriber that logs object creations, deletions and merges
 
 use std::path::PathBuf;
 use tracing::info;
@@ -86,7 +81,6 @@ impl Logging {
         if let Some(parent) = self.error_log.parent()
             && !parent.exists()
         {
-            info!("Directory {} does not exist, creating...", parent.display());
             if let Err(e) = std::fs::create_dir_all(parent) {
                 panic!(
                     "Insufficient permissions to create error log directory at {}: {}",
@@ -131,7 +125,6 @@ impl Logging {
             if let Some(parent) = object_log.parent()
                 && !parent.exists()
             {
-                info!("Directory {} does not exist, creating...", parent.display());
                 if let Err(e) = std::fs::create_dir_all(parent) {
                     panic!(
                         "Insufficient permissions to create object log directory at {}: {}",
