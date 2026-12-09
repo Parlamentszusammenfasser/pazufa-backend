@@ -137,7 +137,7 @@ pub struct Configuration {
         help = "Determines the Startup mode for running a re-deser check against the existing dataset",
         default_value = "skip"
     )]
-    pub replay: ReplayMode,
+    pub replay_mode: ReplayMode,
 }
 impl Configuration {
     pub const PUBLIC_URL_DEFAULT: &str = "http://localhost:80";
