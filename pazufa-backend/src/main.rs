@@ -9,7 +9,7 @@ use pazufa_backend_lib::api::PazufaServer;
 use pazufa_backend_lib::utils::replay;
 use pazufa_backend_lib::utils::status::Statistics;
 use pazufa_backend_lib::utils::{shutdown_signal, tracing::Logging};
-use pazufa_backend_lib::{Configuration, ReplayChoice};
+use pazufa_backend_lib::{Configuration, ReplayMode};
 use pazufa_models::auth::{APIKey, Argon2KeyGenerator, generate_salt};
 use pazufa_models::tracks::Tracks;
 use sqlx::{PgTransaction, SqlSafeStr};
@@ -413,7 +413,7 @@ async fn main() -> Result<()> {
     let tracks = Tracks::new(&config.track_path);
 
     tracing::info!("Checking for Version Upgrade...");
-    if !matches!(config.replay, ReplayChoice::Skip) {
+    if !matches!(config.replay, ReplayMode::Skip) {
         Box::pin(replay::replay_all(config.replay, &tracks, &sqlx_db)).await?;
     }
 

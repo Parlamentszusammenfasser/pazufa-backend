@@ -142,7 +142,7 @@ async fn kal_date_get(
         path_params.datum,
         path_params.parlament,
         &query_params,
-        expand.expand.unwrap_or(false),
+        expand.expand,
     )
     .await
     .unwrap_or_else(|e| {
@@ -224,17 +224,12 @@ async fn kal_get(
         return SitzungListingResponse::BadReq;
     };
 
-    inner(
-        api_impl.as_ref(),
-        &ims,
-        &query_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("Error: {e}");
-        SitzungListingResponse::Error(e.to_string())
-    })
+    inner(api_impl.as_ref(), &ims, &query_params, expand.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("Error: {e}");
+            SitzungListingResponse::Error(e.to_string())
+        })
 }
 
 #[cfg(test)]

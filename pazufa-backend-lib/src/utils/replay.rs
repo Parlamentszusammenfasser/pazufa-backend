@@ -1,4 +1,4 @@
-use crate::{ReplayChoice, Result};
+use crate::{ReplayMode, Result};
 use pazufa_models::tracks::Tracks;
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -20,7 +20,7 @@ struct Numbers {
 /// validation checks, marking all as degraded that did not pass the check.
 /// # Errors
 /// Can Fail due to database errors, file System errors or fatal deserialization failures
-pub async fn replay_all(mode: ReplayChoice, tracks: &Tracks, pool: &PgPool) -> Result<()> {
+pub async fn replay_all(mode: ReplayMode, tracks: &Tracks, pool: &PgPool) -> Result<()> {
     tokio::join!(
         vorgang::replay(mode, tracks, pool),
         sitzung::replay(mode, pool)
@@ -30,7 +30,7 @@ pub async fn replay_all(mode: ReplayChoice, tracks: &Tracks, pool: &PgPool) -> R
 
 mod vorgang {
     use super::{CHANNEL_BUFFER, Numbers};
-    use crate::{PazufaError, ReplayChoice, Result};
+    use crate::{PazufaError, ReplayMode, Result};
     use pazufa_models::tracks::Tracks;
     use sqlx::{PgPool, PgTransaction};
     use std::result::Result as SRes;
@@ -142,12 +142,12 @@ mod vorgang {
 
     #[instrument(skip_all)]
     async fn recv_closure(
-        mode: ReplayChoice,
+        mode: ReplayMode,
         mut rx: tokio::sync::mpsc::Receiver<pazufa_models::Vorgang>,
     ) -> Result<()> {
         let mut file = tokio::fs::File::create(REPLAY_RECORD_NAME).await?;
         while let Some(vg) = rx.recv().await {
-            if matches!(mode, ReplayChoice::WriteOut) {
+            if matches!(mode, ReplayMode::WriteOut) {
                 file.write_all(serde_json::to_string(&vg)?.as_bytes())
                     .await?;
                 file.write_all(std::slice::from_ref(&b'\n')).await?;
@@ -157,7 +157,7 @@ mod vorgang {
         Ok(())
     }
 
-    pub(super) async fn replay(mode: ReplayChoice, tracks: &Tracks, pool: &PgPool) -> Result<()> {
+    pub(super) async fn replay(mode: ReplayMode, tracks: &Tracks, pool: &PgPool) -> Result<()> {
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER);
         let count: i64 = sqlx::query_scalar!("SELECT COUNT(1) as \"count!: i64\" FROM vorgang")
             .fetch_one(pool)
@@ -191,7 +191,7 @@ mod vorgang {
 
 mod sitzung {
     use super::{CHANNEL_BUFFER, Numbers};
-    use crate::{PazufaError, ReplayChoice, Result};
+    use crate::{PazufaError, ReplayMode, Result};
     use sqlx::{PgPool, PgTransaction};
     use std::result::Result as SRes;
     use std::sync::Arc;
@@ -291,12 +291,12 @@ mod sitzung {
 
     #[instrument(skip_all)]
     async fn recv_closure(
-        mode: ReplayChoice,
+        mode: ReplayMode,
         mut rx: tokio::sync::mpsc::Receiver<pazufa_models::Sitzung>,
     ) -> Result<()> {
         let mut file = tokio::fs::File::create(REPLAY_RECORD_NAME).await?;
         while let Some(vg) = rx.recv().await {
-            if matches!(mode, ReplayChoice::WriteOut) {
+            if matches!(mode, ReplayMode::WriteOut) {
                 file.write_all(serde_json::to_string(&vg)?.as_bytes())
                     .await?;
                 file.write_all(std::slice::from_ref(&b'\n')).await?;
@@ -306,7 +306,7 @@ mod sitzung {
         Ok(())
     }
 
-    pub(super) async fn replay(mode: ReplayChoice, pool: &PgPool) -> Result<()> {
+    pub(super) async fn replay(mode: ReplayMode, pool: &PgPool) -> Result<()> {
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER);
         let count: i64 = sqlx::query_scalar!("SELECT COUNT(1) as \"count!: i64\" FROM sitzung")
             .fetch_one(pool)

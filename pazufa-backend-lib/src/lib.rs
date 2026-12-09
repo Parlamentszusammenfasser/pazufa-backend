@@ -25,7 +25,7 @@ use std::default::Default;
 use std::fmt::Debug;
 
 #[derive(Clone, Copy, Default, Debug, ValueEnum)]
-pub enum ReplayChoice {
+pub enum ReplayMode {
     WriteOut,
     Standard,
     #[default]
@@ -131,8 +131,13 @@ pub struct Configuration {
     )]
     pub generate_key: bool,
 
-    #[arg(long, help = "Force or ", default_value = "skip")]
-    pub replay: ReplayChoice,
+    #[arg(
+        long,
+        env = "REPLAY_MODE",
+        help = "Determines the Startup mode for running a re-deser check against the existing dataset",
+        default_value = "skip"
+    )]
+    pub replay: ReplayMode,
 }
 impl Configuration {
     pub const PUBLIC_URL_DEFAULT: &str = "http://localhost:80";
