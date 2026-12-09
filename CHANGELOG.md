@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and environment variables required to do it were removed as well.
   The backend cannot in any way reach out into the world.
 - bw-einsatz is now set to fail when deserializing a Vorgang
+- in the Dockerfile, the Healthcheck was removed (#266)
 ### Fixes
 - The README and CONTRIBUTING md files gave deprecated information about
   how to set up and develop with this backend. This has been updated
@@ -76,6 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Ratelimiting interval config env variables `REQUEST_LIMIT_INTERVAL`
   was change to use milliseconds. Please update the configuration
   accordingly.
+- The docker healthcheck has been removed from the runner image. You
+  need to implement your own if you want to have an indication of
+  container state.
 
 ## [0.3.6 / Spec 0.2.9] - 2026-11-12
 ### Added
