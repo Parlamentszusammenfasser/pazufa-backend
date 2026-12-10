@@ -3,6 +3,7 @@ use crate::utils::tracing::{Action, LoggedObject};
 use sqlx::PgExecutor;
 use tracing::{debug, info, instrument};
 use uuid::Uuid;
+pub mod tombstone;
 
 /// Deletes a Key with a given keytag
 /// # Errors

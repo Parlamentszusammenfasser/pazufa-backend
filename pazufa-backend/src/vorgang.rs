@@ -1,3 +1,5 @@
+use crate::Result;
+use anyhow::Context;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::HeaderMap;
 use pazufa_backend_lib::PazufaServer;
@@ -174,53 +176,49 @@ async fn vorgang_bulk_delete(
         debug!("Bulk delete endpoint called without filters; This is a NO-OP to prevent accidents");
         return PutResponse::Success;
     }
-    let mut tx = match api_impl.sqlx_db.begin().await {
-        Ok(x) => x,
-        Err(e) => {
-            tracing::warn!("Unable to start transaction context: {e}");
-            return PutResponse::Error(e.to_string());
-        }
-    };
+    async fn run(api_impl: Arc<PazufaServer>, qparams: VorgangGetQueryParams) -> Result<()> {
+        let mut tx = api_impl
+            .sqlx_db
+            .begin()
+            .await
+            .context("Transaction Begin")?;
 
-    // filter for api_ids
-    let delete_set = match db::retrieve::vorgang::vorgang_fetch_dbids(
-        db::retrieve::VGGetParameters {
-            ord: ListOrder::default(),
-            if_mod_since: None,
-            inifch: qparams.fach,
-            iniorg: qparams.org,
-            inipsn: qparams.person,
-            lower_date: qparams.since,
-            parlament: qparams.p,
-            rt: qparams.rt,
-            sg: qparams.sg,
-            upper_date: qparams.until,
-            vgtyp: qparams.vgtyp,
-            wp: qparams.wp.map(i32::from),
-        },
-        &mut *tx,
-    )
-    .await
-    {
-        Ok(ds) => ds,
-        Err(e) => {
-            tracing::warn!("Unable to filter Database with given Query Parameters: {e}");
-            return PutResponse::Error(e.to_string());
-        }
-    };
-    // bulk delete these api ids
-    match db::delete::bulk_delete_vorgang(&delete_set, &mut *tx).await {
-        Ok(()) => {}
-        Err(e) => {
-            tracing::warn!("Unable to delete previously selected Vorgang Objects by ID: {e}");
-            return PutResponse::Error(e.to_string());
-        }
+        // filter for api_ids
+        let delete_set = db::retrieve::vorgang::vorgang_fetch_dbids(
+            db::retrieve::VGGetParameters {
+                ord: ListOrder::default(),
+                if_mod_since: None,
+                inifch: qparams.fach,
+                iniorg: qparams.org,
+                inipsn: qparams.person,
+                lower_date: qparams.since,
+                parlament: qparams.p,
+                rt: qparams.rt,
+                sg: qparams.sg,
+                upper_date: qparams.until,
+                vgtyp: qparams.vgtyp,
+                wp: qparams.wp.map(i32::from),
+            },
+            &mut *tx,
+        )
+        .await
+        .context("Fetch db Ids")?;
+        db::delete::tombstone::log_bulk_delete_vorgang(&delete_set, &mut *tx, &api_impl.config)
+            .await
+            .context("Tombstone")?;
+        // bulk delete these api ids
+        db::delete::bulk_delete_vorgang(&delete_set, &mut *tx)
+            .await
+            .context("Delete")?;
+        tx.commit().await.context("Transaction Commit")?;
+        Ok(())
     }
-    if let Err(e) = tx.commit().await {
-        tracing::warn!("{e}");
-        PutResponse::Error(e.to_string())
-    } else {
-        PutResponse::Success
+    match run(api_impl, qparams).await {
+        Ok(()) => PutResponse::Success,
+        Err(e) => {
+            warn!("Bulk Vorgang Delete Error: {e}");
+            PutResponse::Error(e.to_string())
+        }
     }
 }
 
@@ -244,16 +242,37 @@ async fn vorgang_delete(
         debug!("Not authorized");
         return DeleteResponse::Unauth;
     }
-
-    match pazufa_backend_lib::db::delete::delete_vorgang_by_api_id(
-        path_params.api_id,
-        &api_impl.sqlx_db,
-    )
-    .await
-    {
+    async fn run(api_impl: Arc<PazufaServer>, path_params: params::ApiIdPathParam) -> Result<()> {
+        let mut transaction = api_impl
+            .sqlx_db
+            .begin()
+            .await
+            .context("Transaction Begin")?;
+        if let Some(dbid) =
+            pazufa_backend_lib::db::retrieve::vorgang_dbid(path_params.api_id, &mut *transaction)
+                .await?
+        {
+            pazufa_backend_lib::db::delete::tombstone::log_bulk_delete_vorgang(
+                &[dbid],
+                &mut *transaction,
+                &api_impl.config,
+            )
+            .await
+            .context("Tombstone")?;
+        }
+        pazufa_backend_lib::db::delete::delete_vorgang_by_api_id(
+            path_params.api_id,
+            &mut *transaction,
+        )
+        .await
+        .context("Delete")?;
+        transaction.commit().await.context("Transaction Commit")?;
+        Ok(())
+    }
+    match run(api_impl, path_params).await {
         Ok(()) => DeleteResponse::Success,
         Err(e) => {
-            warn!("{e}");
+            warn!("Deletion of Vorgang failed: {e}");
             DeleteResponse::Error(e.to_string())
         }
     }
@@ -291,12 +310,17 @@ async fn vorgang_id_put(
 #[cfg(test)]
 mod test {
     use crate::testing::{TestSetup, authtesting};
-    use pazufa_backend_lib::PazufaServer;
+    use axum::extract::{Path, State};
+    use chrono::Utc;
     use pazufa_backend_lib::api::auth::Claims;
-    use pazufa_backend_lib::api::{GetSingleResponse, PutResponse, vorgang as libvg};
-    use pazufa_models::params::{self, HeaderParams, XScraperId};
+    use pazufa_backend_lib::api::{
+        DeleteResponse, GetSingleResponse, PutResponse, vorgang as libvg,
+    };
+    use pazufa_backend_lib::{PazufaServer, db};
+    use pazufa_models::params::{self, ApiIdPathParam, HeaderParams, XScraperId};
     use pazufa_models::{self as models, APIScope};
     use std::sync::Arc;
+    use tracing_test::traced_test;
 
     #[tokio::test]
     async fn test_auth_vorgang_id_put() {
@@ -641,6 +665,152 @@ mod test {
         }
 
         drop(client);
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
+        scenario.teardown().await;
+    }
+    #[tokio::test]
+    async fn test_single_vorgang_deletion_logged() {
+        let mut scenario = TestSetup::new("test_vorgang_delete_tombstone_logging").await;
+        let server = Arc::new(scenario.server.take().expect("expected a server value"));
+        let claim = APIScope::Admin;
+        let bundestag_new_wp = test_vorgang(
+            uuid::uuid!("b18bde64-c0ff-eeee-ff0c-deadbeef0021"),
+            models::Vorgangstyp::BuZustimmungInibreg,
+            models::Parlament::Bt,
+            21,
+        );
+        put_vorgang(&server, &bundestag_new_wp).await;
+        let path_params = ApiIdPathParam {
+            api_id: bundestag_new_wp.api_id,
+        };
+        assert_eq!(
+            super::vorgang_delete(
+                Claims(claim, 1),
+                Path(path_params),
+                State(Arc::clone(&server)),
+            )
+            .await,
+            DeleteResponse::Success,
+            "failed to delete"
+        );
+
+        let deleted = match db::retrieve::tombstone::get_deleted_vorgang_since(
+            &server.sqlx_db,
+            chrono::DateTime::<Utc>::from_timestamp_secs(0).expect("start of time should exist"),
+        )
+        .await
+        {
+            Ok(deleted) => deleted,
+            Err(e) => {
+                panic!("failed to get deleted {e}");
+            }
+        };
+        assert_eq!(deleted.len(), 1);
+        assert_eq!(
+            *deleted.first().expect("len is checked"),
+            bundestag_new_wp.api_id
+        );
+
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
+        scenario.teardown().await;
+    }
+    #[tokio::test]
+    async fn test_single_vorgang_no_deletion_not_logged() {
+        let mut scenario = TestSetup::new("test_vorgang_no_delete_tombstone_not_logging").await;
+        let server = Arc::new(scenario.server.take().expect("expected a server value"));
+        let claim = APIScope::Admin;
+        let bundestag_new_wp = test_vorgang(
+            uuid::uuid!("b18bde64-c0ff-eeee-ff0c-deadbeef0021"),
+            models::Vorgangstyp::BuZustimmungInibreg,
+            models::Parlament::Bt,
+            21,
+        );
+        put_vorgang(&server, &bundestag_new_wp).await;
+        let path_params = ApiIdPathParam {
+            api_id: uuid::uuid!("b18bde64-c0ff-eeee-ff0c-deadbeef0022"),
+        };
+        assert_eq!(
+            super::vorgang_delete(
+                Claims(claim, 1),
+                Path(path_params),
+                State(Arc::clone(&server)),
+            )
+            .await,
+            DeleteResponse::Success,
+            "failed to delete"
+        );
+
+        let deleted = match db::retrieve::tombstone::get_deleted_vorgang_since(
+            &server.sqlx_db,
+            chrono::DateTime::<Utc>::from_timestamp_secs(0).expect("start of time should exist"),
+        )
+        .await
+        {
+            Ok(deleted) => deleted,
+            Err(e) => {
+                panic!("failed to get deleted {e}");
+            }
+        };
+        assert_eq!(deleted.len(), 0);
+
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
+        scenario.teardown().await;
+    }
+    #[tokio::test]
+    #[traced_test]
+    async fn test_vorgang_level_warn() {
+        let mut scenario = TestSetup::new("test_vorgang_level_warn").await;
+        let server = Arc::new(scenario.server.take().expect("expected a server value"));
+        let claim = APIScope::Admin;
+
+        for _ in 1..server.config.tombstone_warn_limit {
+            let bundestag_new_wp = test_vorgang(
+                uuid::Uuid::now_v7(),
+                models::Vorgangstyp::BuZustimmungInibreg,
+                models::Parlament::Bt,
+                21,
+            );
+            put_vorgang(&server, &bundestag_new_wp).await;
+            let path_params = ApiIdPathParam {
+                api_id: bundestag_new_wp.api_id,
+            };
+            assert_eq!(
+                super::vorgang_delete(
+                    Claims(claim, 1),
+                    Path(path_params),
+                    State(Arc::clone(&server)),
+                )
+                .await,
+                DeleteResponse::Success,
+                "failed to delete"
+            );
+            assert!(!logs_contain("Tombstone tables reached limits"));
+        }
+        let bundestag_new_wp = test_vorgang(
+            uuid::Uuid::now_v7(),
+            models::Vorgangstyp::BuZustimmungInibreg,
+            models::Parlament::Bt,
+            21,
+        );
+        put_vorgang(&server, &bundestag_new_wp).await;
+        let path_params = ApiIdPathParam {
+            api_id: bundestag_new_wp.api_id,
+        };
+        assert_eq!(
+            super::vorgang_delete(
+                Claims(claim, 1),
+                Path(path_params),
+                State(Arc::clone(&server)),
+            )
+            .await,
+            DeleteResponse::Success,
+            "failed to delete"
+        );
+        assert!(logs_contain("Tombstone tables reached limits"));
+
         let mut server = Arc::into_inner(server);
         scenario.server = server.take();
         scenario.teardown().await;

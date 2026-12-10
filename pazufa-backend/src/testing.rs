@@ -104,6 +104,7 @@ impl TestSetup {
                 Configuration {
                     per_object_scraper_log_size: 5,
                     track_path: "tracks.toml".to_owned(),
+                    tombstone_warn_limit: 10,
                     ..Default::default()
                 },
                 logging,
@@ -335,6 +336,7 @@ pub(crate) fn test_sitzung(
             link: None,
             name: "Ausschuss für Tests".to_owned(),
         },
+        api_id: Some(uuid::Uuid::now_v7()),
         ..Default::default()
     }
 }

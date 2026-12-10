@@ -1,4 +1,5 @@
-use crate::PazufaServer;
+use crate::{PazufaServer, Result};
+use anyhow::Context;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderName};
 use axum::response::Json;
@@ -48,16 +49,35 @@ async fn sitzung_delete(
     if !matches!(claims.0, APIScope::Admin | APIScope::KeyAdder) {
         return DeleteResponse::Unauth;
     }
+    async fn run(api_impl: Arc<PazufaServer>, path_params: params::ApiIdPathParam) -> Result<()> {
+        let mut tx = api_impl
+            .sqlx_db
+            .begin()
+            .await
+            .context("Transaction Begin")?;
 
-    match pazufa_backend_lib::db::delete::delete_sitzung_by_api_id(
-        path_params.api_id,
-        &api_impl.sqlx_db,
-    )
-    .await
-    {
+        if let Some(dbid) =
+            pazufa_backend_lib::db::retrieve::sitzung_dbid(path_params.api_id, &mut tx).await?
+        {
+            pazufa_backend_lib::db::delete::tombstone::log_bulk_delete_sitzung(
+                &[dbid],
+                &mut *tx,
+                &api_impl.config,
+            )
+            .await
+            .context("Tombstone")?;
+        }
+        pazufa_backend_lib::db::delete::delete_sitzung_by_api_id(path_params.api_id, &mut *tx)
+            .await
+            .context("Deletion")?;
+
+        tx.commit().await.context("Transaction Commit")?;
+        Ok(())
+    }
+    match run(api_impl, path_params).await {
         Ok(()) => DeleteResponse::Success,
         Err(e) => {
-            warn!("Delete unsuccessful: {e}");
+            tracing::warn!("Failed to delete Sitzung: {e}");
             DeleteResponse::Error(e.to_string())
         }
     }
@@ -222,8 +242,11 @@ mod test {
         TestClient, TestSetup, authtesting, rfc3339, seed_sitzungen, test_sitzung, tomorrow,
         yesterday,
     };
+    use axum::extract::Path;
     use pazufa_backend_lib::api::PutResponse;
-    use pazufa_models::params::{self};
+    use pazufa_backend_lib::api::auth::Claims;
+    use pazufa_models::APIScope::Admin;
+    use pazufa_models::params::{self, ApiIdPathParam};
     use pazufa_models::{self as models, APIScope};
     use std::sync::Arc;
     use tracing_test::traced_test;
@@ -550,6 +573,124 @@ mod test {
         assert_eq!(rsp.status, 400, "{rsp:?}");
 
         drop(client);
+        scenario.teardown().await;
+    }
+    #[tokio::test]
+    async fn test_delete_session_logs() {
+        let mut scenario = TestSetup::new("test_delete_session_logs").await;
+        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
+        let client = TestClient::new(Arc::clone(&server)).await;
+        let now = chrono::Utc::now();
+        let sessions = [test_sitzung(now, 1)];
+
+        seed_sitzungen(&client, &server, &sessions).await;
+
+        let path_params = ApiIdPathParam {
+            api_id: sessions[0].api_id.expect("test session has api_id"),
+        };
+        super::sitzung_delete(
+            Claims(Admin, 1),
+            Path(path_params),
+            axum::extract::State(Arc::clone(&server)),
+        )
+        .await;
+
+        let Ok(deleted) = pazufa_backend_lib::db::retrieve::tombstone::get_deleted_sitzung_since(
+            &server.sqlx_db,
+            chrono::DateTime::from_timestamp_secs(0).expect("start of unix"),
+        )
+        .await
+        else {
+            panic!("failed to get deleted");
+        };
+        assert_eq!(deleted.len(), 1);
+        assert_eq!(
+            *deleted.first().expect("len checked"),
+            sessions[0].api_id.expect("test session has api id")
+        );
+
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
+        scenario.teardown().await;
+    }
+    #[tokio::test]
+    async fn test_no_delete_no_session_logs() {
+        let mut scenario = TestSetup::new("test_no_delete_no_session_logs").await;
+        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
+        let client = TestClient::new(Arc::clone(&server)).await;
+        let now = chrono::Utc::now();
+        let sessions = [test_sitzung(now, 1)];
+
+        seed_sitzungen(&client, &server, &sessions).await;
+
+        let path_params = ApiIdPathParam {
+            api_id: uuid::Uuid::now_v7(),
+        };
+        super::sitzung_delete(
+            Claims(Admin, 1),
+            Path(path_params),
+            axum::extract::State(Arc::clone(&server)),
+        )
+        .await;
+
+        let Ok(deleted) = pazufa_backend_lib::db::retrieve::tombstone::get_deleted_sitzung_since(
+            &server.sqlx_db,
+            chrono::DateTime::from_timestamp_secs(0).expect("start of unix"),
+        )
+        .await
+        else {
+            panic!("failed to get deleted");
+        };
+        assert_eq!(deleted.len(), 0);
+
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
+        scenario.teardown().await;
+    }
+    #[tokio::test]
+    #[traced_test]
+    async fn test_sitzung_level_warn() {
+        let mut scenario = TestSetup::new("test_sitzung_level_warn").await;
+        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
+        let client = TestClient::new(Arc::clone(&server)).await;
+        for _ in 1..server.config.tombstone_warn_limit {
+            let now = chrono::Utc::now();
+
+            let mut sessions = [test_sitzung(now, 1)];
+            sessions[0].api_id = Some(uuid::Uuid::now_v7());
+
+            seed_sitzungen(&client, &server, &sessions).await;
+
+            let path_params = ApiIdPathParam {
+                api_id: sessions[0].api_id.expect("set above"),
+            };
+            super::sitzung_delete(
+                Claims(Admin, 1),
+                Path(path_params),
+                axum::extract::State(Arc::clone(&server)),
+            )
+            .await;
+            assert!(!logs_contain("Tombstone tables reached limits"));
+        }
+        let now = chrono::Utc::now();
+
+        let mut sessions = [test_sitzung(now, 1)];
+        sessions[0].api_id = Some(uuid::Uuid::now_v7());
+
+        seed_sitzungen(&client, &server, &sessions).await;
+
+        let path_params = ApiIdPathParam {
+            api_id: sessions[0].api_id.expect("set above"),
+        };
+        super::sitzung_delete(
+            Claims(Admin, 1),
+            Path(path_params),
+            axum::extract::State(Arc::clone(&server)),
+        )
+        .await;
+        assert!(logs_contain("Tombstone tables reached limits"));
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
         scenario.teardown().await;
     }
 }

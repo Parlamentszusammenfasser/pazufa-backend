@@ -12,21 +12,17 @@ type TSType = chrono::DateTime<chrono::Utc>;
 const PER_PAGE_MAX: u32 = 10;
 const CHANNEL_BUFFER_SIZE: usize = 100;
 
-pub async fn fetch_loop<
-    BackendCall,
-    B: Sized + Sync + Send,
-    T: Into<BulkOperation<B>> + Sync + Send + 'static,
->(
+pub async fn fetch_loop<BackendCall, B: Sized + Sync + Send + 'static>(
     db_pool: Arc<PgPool>,
-    tx: Sender<Vec<T>>,
+    tx: Sender<Vec<BulkOperation<B>>>,
     mut closure: BackendCall,
 ) -> Result<()>
 where
-    BackendCall: AsyncFnMut(u32, &mut PgTransaction<'_>) -> Result<Vec<T>>,
+    BackendCall: AsyncFnMut(u32, &mut PgTransaction<'_>) -> Result<Vec<BulkOperation<B>>>,
 {
     let mut ta = db_pool.begin().await?;
     for i in 1.. {
-        let objects: Vec<T> = closure(i, &mut ta).await?;
+        let objects: Vec<BulkOperation<B>> = closure(i, &mut ta).await?;
         if objects.is_empty() {
             break;
         }
@@ -66,29 +62,48 @@ pub async fn sync_vorgang(
         tracing::info!("Indexing Vorgang Objects");
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
         // vorgang fetch join handle
-        let vfetchjh = tokio::spawn(fetch_loop(db_pool, tx, async move |page: u32, ta| {
-            let (_, vector) = retrieve::vorgang_by_parameter(
-                retrieve::VGGetParameters {
-                    if_mod_since: Some(last_mod),
-                    ..Default::default()
-                },
-                Some(page),
-                Some(PER_PAGE_MAX),
-                true,
-                ta,
-            )
-            .await?;
-            Ok(vector
-                .into_iter()
-                .map(|vorgang| {
-                    let api_id = vorgang.api_id;
-                    BulkOperation::index(vorgang).id(api_id)
-                })
-                .collect())
-        }));
+        let vfetchjh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx.clone(),
+            async move |page: u32, ta| {
+                let (_, vector) = retrieve::vorgang_by_parameter(
+                    retrieve::VGGetParameters {
+                        if_mod_since: Some(last_mod),
+                        ..Default::default()
+                    },
+                    Some(page),
+                    Some(PER_PAGE_MAX),
+                    true,
+                    ta,
+                )
+                .await?;
+                Ok(vector
+                    .into_iter()
+                    .map(|vorgang| {
+                        let api_id = vorgang.api_id;
+                        BulkOperation::index(vorgang).id(api_id).into()
+                    })
+                    .collect())
+            },
+        ));
+        let vdelh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx,
+            async move |page, ta| {
+                if page > 1 {
+                    return Ok(vec![]);
+                }
+                let result =
+                    retrieve::tombstone::get_deleted_vorgang_since(&mut **ta, last_mod).await?;
+                Ok(result
+                    .iter()
+                    .map(|id| BulkOperation::delete(*id).into())
+                    .collect())
+            },
+        ));
         // vorgang index join handle
         let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
-        tokio::join!(vfetchjh, vindexjh).1??;
+        tokio::join!(vfetchjh, vindexjh, vdelh).1??;
         tracing::info!("Indexing finished");
     } else {
         tracing::warn!("Vorgang was not configured for fetching, skipping...");
@@ -106,29 +121,48 @@ pub async fn sync_sitzung(
         tracing::info!("Indexing Vorgang Objects");
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
         // vorgang fetch join handle
-        let vfetchjh = tokio::spawn(fetch_loop(db_pool, tx, async move |page: u32, ta| {
-            let (_, vector) = retrieve::sitzung_by_parameter(
-                &retrieve::SitzungFilterParameters {
-                    since: Some(last_mod),
-                    ..Default::default()
-                },
-                Some(page),
-                Some(PER_PAGE_MAX),
-                true,
-                ta,
-            )
-            .await?;
-            Ok(vector
-                .into_iter()
-                .filter_map(|sitzung| {
-                    let api_id = sitzung.api_id?;
-                    Some(BulkOperation::index(sitzung).id(api_id))
-                })
-                .collect())
-        }));
-        // vorgang index join handle
+        let vfetchjh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx.clone(),
+            async move |page: u32, ta| {
+                let (_, vector) = retrieve::sitzung_by_parameter(
+                    &retrieve::SitzungFilterParameters {
+                        since: Some(last_mod),
+                        ..Default::default()
+                    },
+                    Some(page),
+                    Some(PER_PAGE_MAX),
+                    true,
+                    ta,
+                )
+                .await?;
+                Ok(vector
+                    .into_iter()
+                    .filter_map(|sitzung| {
+                        let api_id = sitzung.api_id?;
+                        Some(BulkOperation::index(sitzung).id(api_id).into())
+                    })
+                    .collect())
+            },
+        ));
+        let vdelh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx,
+            async move |page, ta| {
+                if page > 1 {
+                    return Ok(vec![]);
+                }
+                let result =
+                    retrieve::tombstone::get_deleted_sitzung_since(&mut **ta, last_mod).await?;
+                Ok(result
+                    .iter()
+                    .map(|id| BulkOperation::delete(*id).into())
+                    .collect())
+            },
+        ));
+        // sitzung index join handle
         let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
-        tokio::join!(vfetchjh, vindexjh).1??;
+        tokio::join!(vfetchjh, vindexjh, vdelh).1??;
         tracing::info!("Indexing finished");
     } else {
         tracing::warn!("Sitzung was not configured for fetching, skipping...");
@@ -146,28 +180,47 @@ pub async fn sync_dokument(
         tracing::info!("Indexing Dokument Objects");
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
         // vorgang fetch join handle
-        let vfetchjh = tokio::spawn(fetch_loop(db_pool, tx, async move |page: u32, ta| {
-            let (_, vector) = retrieve::get_dokument_by_parameter(
-                retrieve::DokumentRetrivalParameters {
-                    if_mod_since: Some(last_mod),
-                    page: Some(page),
-                    per_page: Some(PER_PAGE_MAX),
-                    ..Default::default()
-                },
-                ta,
-            )
-            .await?;
-            Ok(vector
-                .into_iter()
-                .filter_map(|dokument| {
-                    let api_id = dokument.api_id?;
-                    Some(BulkOperation::index(dokument).id(api_id))
-                })
-                .collect())
-        }));
+        let vfetchjh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx.clone(),
+            async move |page: u32, ta| {
+                let (_, vector) = retrieve::get_dokument_by_parameter(
+                    retrieve::DokumentRetrivalParameters {
+                        if_mod_since: Some(last_mod),
+                        page: Some(page),
+                        per_page: Some(PER_PAGE_MAX),
+                        ..Default::default()
+                    },
+                    ta,
+                )
+                .await?;
+                Ok(vector
+                    .into_iter()
+                    .filter_map(|dokument| {
+                        let api_id = dokument.api_id?;
+                        Some(BulkOperation::index(dokument).id(api_id).into())
+                    })
+                    .collect())
+            },
+        ));
+        let vdelh = tokio::spawn(fetch_loop(
+            Arc::clone(&db_pool),
+            tx,
+            async move |page, ta| {
+                if page > 1 {
+                    return Ok(vec![]);
+                }
+                let result =
+                    retrieve::tombstone::get_deleted_dokument_since(&mut **ta, last_mod).await?;
+                Ok(result
+                    .iter()
+                    .map(|id| BulkOperation::delete(*id).into())
+                    .collect())
+            },
+        ));
         // vorgang index join handle
         let vindexjh = tokio::spawn(send_batches(Arc::clone(&es_client), index_name.clone(), rx));
-        tokio::join!(vfetchjh, vindexjh).1??;
+        tokio::join!(vfetchjh, vindexjh, vdelh).1??;
         tracing::info!("Indexing finished");
     } else {
         tracing::warn!("Dokument was not configured for fetching, skipping...");

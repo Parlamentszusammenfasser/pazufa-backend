@@ -89,6 +89,14 @@ pub struct Configuration {
 
     #[arg(
         long,
+        env = "PAZUFA_TOMBSTONE_WARN_LIMIT",
+        help = "Warn when over this amount of entries are in a tombstone table",
+        default_value = "1000000"
+    )]
+    pub tombstone_warn_limit: usize,
+
+    #[arg(
+        long,
         env = "PAZUFA_TRACKFILE",
         default_value = "tracks.toml",
         help = "The Trackfile describing which tracks are applicable. Usually hosted next to the tracks."

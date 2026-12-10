@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT api_id FROM dk_tombstone where delete_time > $1::timestamptz",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "api_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dk_tombstone",
+            "name": "api_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f180ecc7fb8e9bc0052c41e5b08d15b5c1bce650420aee716a184dd2870de05c"
+}

@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod dokument;
 pub mod sitzung;
+pub mod tombstone;
 pub mod vorgang;
 
 pub use dokument::{
