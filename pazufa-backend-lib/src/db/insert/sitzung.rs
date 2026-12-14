@@ -1,5 +1,6 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
+use crate::db::merge::execute;
 use crate::utils::tracing::{Action, LoggedObject};
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
@@ -86,11 +87,7 @@ pub async fn insert_sitzung(
     // insert documents
     let mut dok_ids = vec![];
     for d in &ass.dokumente {
-        if let models::DokumentOrApiId::Dokument(d) = d {
-            let id =
-                super::dokument::insert_dokument(d, scraper_id, collector_key, tx, srv).await?;
-            dok_ids.push(id);
-        }
+        dok_ids.push(execute::insert_or_merge_dok(d, scraper_id, collector_key, tx, srv).await?);
     }
     sqlx::query!(
         "INSERT INTO rel_sitzung_doks(sid, did)
@@ -131,9 +128,7 @@ pub(crate) async fn insert_top(
     // drucksachen
     let mut dids = vec![];
     for d in &top.dokumente {
-        dids.push(
-            super::dokument::insert_or_retrieve_dok(d, scraper_id, collector_key, tx, srv).await?,
-        );
+        dids.push(execute::insert_or_merge_dok(d, scraper_id, collector_key, tx, srv).await?);
     }
     sqlx::query!(
         "INSERT INTO tops_doks(top_id, dok_id)

@@ -233,14 +233,14 @@ pub(crate) async fn insert_or_merge_dok(
     collector_key: KeyIndex,
     tx: &mut sqlx::PgTransaction<'_>,
     srv: &PazufaServer,
-) -> Result<Option<i32>> {
+) -> Result<i32> {
     match dok {
         models::DokumentOrApiId::ApiId(uuid) => {
             let id = sqlx::query_scalar!("SELECT id FROM dokument d WHERE d.api_id = $1", uuid)
                 .fetch_optional(&mut **tx)
                 .await?;
             if let Some(id) = id {
-                Ok(Some(id))
+                Ok(id)
             } else {
                 Err(DataValidationError::IncompleteDataSupplied {
                     input: format!("Supplied uuid `{uuid}` as document id without a body, but no such ID is in the database.") }.into())
@@ -253,13 +253,13 @@ pub(crate) async fn insert_or_merge_dok(
                     let did =
                         crate::db::insert::insert_dokument(dok, scraper_id, collector_key, tx, srv)
                             .await?;
-                    Ok(Some(did))
+                    Ok(did)
                 }
                 MatchState::ExactlyOne(matchmod) => {
                     debug!(api_id = ?dok.api_id, db_id = matchmod, "Found exactly one matching Dokument",);
                     execute_merge_dokument(dok, matchmod, scraper_id, collector_key, tx, srv)
                         .await?;
-                    Ok(None)
+                    Ok(matchmod)
                 }
                 MatchState::Ambiguous(matches) => {
                     let api_ids = sqlx::query_scalar!(
@@ -343,9 +343,12 @@ pub(crate) async fn execute_merge_station(
     let mut insert_ids = vec![];
 
     for dok in &model.dokumente {
-        if let Some(id) = insert_or_merge_dok(dok, scraper_id, collector_key, tx, srv).await? {
-            insert_ids.push(id);
-        }
+        // Performs a merge on documents, bc we cannot be sure that documents do not belong to more
+        // than one Vorgang.
+        // If a document is merged into an existing one instead of being freshly inserted, the db_id
+        // of the existing one is returned. ON CONFLICT DO NOTHING below skips adding these as
+        // duplicate rows
+        insert_ids.push(insert_or_merge_dok(dok, scraper_id, collector_key, tx, srv).await?);
     }
     sqlx::query!(
         "INSERT INTO rel_station_dokument(stat_id, dok_id) 
@@ -360,9 +363,12 @@ pub(crate) async fn execute_merge_station(
     // stellungnahmen
     let mut insert_ids = vec![];
     for stln in &model.stellungnahmen {
-        if let Some(id) = insert_or_merge_dok(stln, scraper_id, collector_key, tx, srv).await? {
-            insert_ids.push(id);
-        }
+        // Performs a merge on documents, bc we cannot be sure that documents do not belong to more
+        // than one Vorgang.
+        // If a document is merged into an existing one instead of being freshly inserted, the db_id
+        // of the existing one is returned. ON CONFLICT DO NOTHING below skips adding these as
+        // duplicate rows
+        insert_ids.push(insert_or_merge_dok(stln, scraper_id, collector_key, tx, srv).await?);
     }
 
     sqlx::query!(

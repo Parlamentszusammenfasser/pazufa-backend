@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO dokument(api_id, drucksnr, typ, titel, kurztitel, vorwort, \n        volltext, zp_lastmod, link, zp_referenz, zp_created, meinung, subdoc_id)\n        VALUES(\n            $1,$2, (SELECT id FROM dokumententyp WHERE value = $3),\n            $4,$5,$6,$7,$8,$9,$10,$11, $12, $13\n        )RETURNING id",
+  "query": "INSERT INTO dokument(api_id, drucksnr, typ, titel, kurztitel, vorwort, \n        volltext, zp_lastmod, link, zp_referenz, zp_created, meinung, subdoc_id)\n        VALUES(\n            $1,$2, (SELECT id FROM dokumententyp WHERE value = $3),\n            $4,$5,$6,$7,$8,$9,$10,$11, $12, $13\n        ) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -36,5 +36,5 @@
       false
     ]
   },
-  "hash": "1fea94438199f5beb2e48bdd0ca12d1e74d8bc4af60e8416095bdd86e0617910"
+  "hash": "d62bf586e3da48004d2019cc7e098ee8ba9f5b247a5d8f25bf3fd9d022ec042f"
 }

@@ -4,7 +4,7 @@ pub mod vorgang;
 
 use super::KeyIndex;
 use crate::Result;
-pub use dokument::{insert_dokument, insert_or_retrieve_dok, insert_schlagworte_of_dok};
+pub use dokument::{insert_dokument, insert_schlagworte_of_dok};
 use pazufa_models as models;
 pub use sitzung::insert_sitzung;
 use sqlx::PgTransaction;

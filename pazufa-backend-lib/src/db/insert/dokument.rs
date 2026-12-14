@@ -1,7 +1,5 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
-use crate::db::merge::MatchState;
-use crate::db::merge::candidates::dokument_merge_candidates;
 use crate::utils::tracing::{Action, LoggedObject};
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
@@ -92,14 +90,14 @@ async fn insert_zusammenfassung_of_dok(
     .await?;
     Ok(())
 }
-/// Inserts a document into the database, returning its db id
-/// Documents may belong to any number of different entities, so every insert is actually more
-/// of a merge.
-/// Currently, when called like this, instead of inserting the new document it returns the old one,
-/// and it errors on an ambiguous match.
+/// Inserts a document into the database without checking any constraints first, returning its db id
+/// Documents may belong to any number of different entities, so whenever this function is called,
+/// be sure that there is no merge candidate left over.
 ///
 /// # Errors
-/// Can fail due to database errors
+/// Can fail due to database errors.
+/// If any database constraint is violated due to the document being matched ambiguously,
+/// the error escalates to a 409 CONFLICT
 #[tracing::instrument(skip_all)]
 pub async fn insert_dokument(
     dok: &models::Dokument,
@@ -109,26 +107,13 @@ pub async fn insert_dokument(
     srv: &PazufaServer,
 ) -> Result<i32> {
     let dapi = dok.api_id.unwrap_or(gen_identifier(scraper_id));
-    match dokument_merge_candidates(dok, &mut **tx, srv).await? {
-        MatchState::ExactlyOne(id) => return Ok(id),
-        MatchState::Ambiguous(matches) => {
-            let api_ids = sqlx::query_scalar!(
-                "SELECT api_id FROM dokument WHERE id = ANY($1::int4[])",
-                &matches[..]
-            )
-            .fetch_all(&mut **tx)
-            .await?;
-            tracing::debug!(matches=?api_ids,dok=?dok,"Ambiguous Document match");
-        }
-        MatchState::NoMatch => {}
-    }
     let did = sqlx::query_scalar!(
         "INSERT INTO dokument(api_id, drucksnr, typ, titel, kurztitel, vorwort, 
         volltext, zp_lastmod, link, zp_referenz, zp_created, meinung, subdoc_id)
         VALUES(
             $1,$2, (SELECT id FROM dokumententyp WHERE value = $3),
             $4,$5,$6,$7,$8,$9,$10,$11, $12, $13
-        )RETURNING id",
+        ) RETURNING id",
         dapi,
         dok.drucksnr,
         srv.guard_ts(&dok.typ, dapi, "dokument"),
@@ -204,32 +189,6 @@ pub async fn insert_dokument(
     scraper_id = %scraper_id
     );
     Ok(did)
-}
-
-/// Inserts a document into the database or retrieves it by api id, returning its db id
-/// # Errors
-/// Can fail due to database errors
-pub async fn insert_or_retrieve_dok(
-    dr: &models::DokumentOrApiId,
-    scraper_id: Uuid,
-    collector_key: KeyIndex,
-    tx: &mut PgTransaction<'_>,
-    srv: &PazufaServer,
-) -> Result<i32> {
-    match dr {
-        models::DokumentOrApiId::Dokument(dok) => {
-            tracing::trace!("insert dok");
-            Ok(insert_dokument(dok, scraper_id, collector_key, tx, srv).await?)
-        }
-        models::DokumentOrApiId::ApiId(dapi_id) => {
-            tracing::trace!("retriv dok");
-            Ok(
-                sqlx::query_scalar!("SELECT id FROM dokument WHERE api_id = $1", dapi_id)
-                    .fetch_one(&mut **tx)
-                    .await?,
-            )
-        }
-    }
 }
 
 /// Inserts schlagwort vector of a document into the database

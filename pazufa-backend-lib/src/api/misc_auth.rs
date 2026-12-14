@@ -821,6 +821,7 @@ pub async fn dokument_put_id(
             .execute(&mut *tx)
             .await?;
     }
+    // watch out here: inserts without checking
     let _ = crate::db::insert::insert_dokument(&body, Uuid::nil(), creator_keyidx, &mut tx, server)
         .await?;
 

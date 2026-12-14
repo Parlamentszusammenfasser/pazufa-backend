@@ -1,5 +1,6 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
+use crate::db::merge::execute;
 use crate::error::DataValidationError;
 use crate::utils::tracing::{Action, LoggedObject};
 use crate::{PazufaServer, Result};
@@ -392,10 +393,7 @@ pub async fn insert_station(
     let mut did = vec![];
     tracing::trace!("Station has {} docs", stat.dokumente.len());
     for dokument in &stat.dokumente {
-        did.push(
-            super::dokument::insert_or_retrieve_dok(dokument, scraper_id, collector_key, tx, srv)
-                .await?,
-        );
+        did.push(execute::insert_or_merge_dok(dokument, scraper_id, collector_key, tx, srv).await?);
     }
     sqlx::query!(
         "INSERT INTO rel_station_dokument(stat_id, dok_id) 
@@ -410,10 +408,7 @@ pub async fn insert_station(
     let mut doks = Vec::with_capacity(stat.stellungnahmen.len());
     tracing::trace!("Station has {} stln", doks.len());
     for stln in &stat.stellungnahmen {
-        doks.push(
-            super::dokument::insert_or_retrieve_dok(stln, scraper_id, collector_key, tx, srv)
-                .await?,
-        );
+        doks.push(execute::insert_or_merge_dok(stln, scraper_id, collector_key, tx, srv).await?);
     }
     sqlx::query!(
         "INSERT INTO rel_station_stln (stat_id, dok_id)
