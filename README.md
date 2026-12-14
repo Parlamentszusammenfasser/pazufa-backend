@@ -10,6 +10,18 @@ Feel free to open Issues or PRs, we are actively looking for contributers!
 ## Backend Development Prerequisites
 ### Setting up Rust
 Set up rustc, cargo etc as described [on the rustup page](https://rustup.rs/).
+### Setting Up Tooling for Rust
+To run CI checks locally, you need: 
+- cargo-audit (`cargo-audit`)
+  runs auditing checks for known vulnerabilities in dependency crates
+- cargo-sort (`cargo sort -wg --order workspace,package,profile,features,lib,bin,dependencies,dev-dependencies,lints`)
+  runs a formatting pass on all the Cargo.toml files in the workspace to
+  ensure formatting is consistent
+- cargo-machete (`cargo-machete`)
+  runs a check of unused dependencies that are listed in the Cargo.toml
+
+and the sqlx tooling described below.
+Install via: `cargo install cargo-audit cargo-sort`
 
 ### Database Setup
 The project currently only works with postgres. Thus, set up a postgres 

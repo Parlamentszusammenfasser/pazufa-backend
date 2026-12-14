@@ -6,7 +6,7 @@ when:
     evaluate: 'CI_COMMIT_SOURCE_BRANCH startsWith "spec/"'
 
 variables:
-  - &rust_image pazufa/rust-woodpecker:1.4.0
+  - &rust_image pazufa/rust-woodpecker:1.5.0
   - &gate_name speccheck-gate
 
 labels:

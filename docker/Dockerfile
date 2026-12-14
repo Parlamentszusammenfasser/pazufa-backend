@@ -2,7 +2,7 @@
 
 # BASE: everything up to here runs on the build host's architecture. Shared by
 # `spec` and `builder`; contains nothing that depends on the target platform.
-FROM --platform=$BUILDPLATFORM rust:1.99-slim-bookworm@sha256:f2c004e3d2d8b547e8cf7ffbc29205385f4e71d23e53e4e383065db5e9f822cd AS base
+FROM --platform=$BUILDPLATFORM rust:1.100.1-slim-bookworm@sha256:4b64d6cd76f4fea3d8e96a2495cffcf55c2261bed61c6d47ccc05b25e0f112ff AS base
 
 ENV SQLX_OFFLINE=true
 

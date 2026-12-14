@@ -6,7 +6,7 @@ labels:
   performance: high
 
 variables:
-  - &rust_image pazufa/rust-woodpecker:1.4.0
+  - &rust_image pazufa/rust-woodpecker:1.5.0
 
 steps:
   - name: audit

@@ -9,13 +9,12 @@ name = "track_validation"
 [[bin]]
 name = "conflicts-benchmark"
 
-
 [dependencies]
 tracing = "0.1.44"
 
 [dev-dependencies]
-tracing-test = "0.2.5"
 rand = "0.10"
+tracing-test = "0.2.5"
 
 [lints]
 workspace = true
