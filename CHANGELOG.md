@@ -8,11 +8,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - There is an `order` parameter on the GET endpoints for vorgang and
   sitzung, but not calendar endpoints. The parameter can take the values
-  asc and desc
+  asc and desc, and reverses the current ordering with each. (#257)
+- There is now a configuration option to add the URL by which the
+  Backend is reachable from the outside, even through a reverse proxy.
+  This is necessary as a prerequisite for adding RSS/Atom feeds (#256)
+- There is a new script to help managing authentication with the backend
+  including: key creation, deletion, listing, status and rotation. The
+  Script is in ./scripts/auth_tool.py, and is interactive
+- There are two now config options for the database connection pool:
+  `DATABASE_CONNECTIONS_MIN` and `..._MAX` to configure the amount of
+  parallel connections the backend can have with the database. (#267)
+- The Elastic Companion can now be configured which index names it
+  should use for syncing objects. The env variables for that are called:
+  `PAZUFA_ELASTIC_COMPANION_INDEX_VORGANG`, `..._sitzung` and
+  `...dokument`. (#260)
+- the Elastic Companion supports deletion of objects, which are passed
+  through to ES. NOTE that for that to happen a tombstone table has been
+  introduced, which records deletions. If that table blows up in size,
+  you might want to prune the table with tombstones older than X (#277)
+  Thanks to quannten24 for your work.
 ### Changed
-- The order in which keys are returned is now in order of expiry, with
-  first expiry coming first
-
+- The order in which auth keys are returned is now in order of expiry, 
+  with first expiry coming first
+- The Dockerfile was switched from using emulation to cross-compilation
+  for building the arm64 image. That cuts down build times by roughly three
+  quarters. (#266)
+- Database Constraint Violations will now be reported as 409 CONFLICT
+  (#269)
+- The elastic Companion now uses the `elasticsearch` crate instead of
+  the custom reqwest client (#278)
+- the docker CI and builder image now use rustc 1.100.1
+### Security
+- The Dockerfile now uses hash-pinned images with reduced dependencies
+  for the runtime container. (#266)
+### Removed
+- Mail Support was removed from the backend. The Configuration options
+  and environment variables required to do it were removed as well.
+  The backend cannot in any way reach out into the world.
+- bw-einsatz is now set to fail when deserializing a Vorgang
+- in the Dockerfile, the Healthcheck was removed (#266)
+### Fixes
+- The README and CONTRIBUTING md files gave deprecated information about
+  how to set up and develop with this backend. This has been updated
+  (#246)
+- There was a bug where Vorgang-Level schlagworte were not merged
+  correctly. That has been fixed (#253)
+- The Ratelimiting interval config env variables `REQUEST_LIMIT_INTERVAL`
+  was change to use milliseconds. The rate limit remains global to add a
+  layer of DOS protection. The ratelimit works by emptying a bucket of
+  `REQUEST_LIMIT_COUNT` tokens with each request, and every
+  `REQUEST_LIMIT_INTERVAL` ms adding a single new token to this bucket (#262)
+### Performance
+- The PUT / Merge performance should improve noticeably. A few
+  unnecessary clones were factored out (#263)
+- the build profile `profile-release` was introduced in the Workspace
+  Cargo.toml and can be used for profiling operations
+### Impact On
+#### Scraper Maintainers
+- higher backend performance when pushing objects, meaning less
+  disconnects for large ones
+- bw-einsatz is now unavailable as Vorgangstyp. If you still use it,
+  discontinue and replace it with bu-antrag-bweinsatz
+- Database Constraint violations are now returned as 409 CONFLICT
+  instead of the internal error. However that is still logged. (#269)
+#### API Consumers
+- you can now switch the order in which results are returned with the
+  order={desc|asc} parameter
+#### Hosting / Deployment
+- The Elastic Companion can now be configured which index names it
+  should use for syncing objects. The env variables for that are called:
+  `PAZUFA_ELASTIC_COMPANION_INDEX_VORGANG`, `..._sitzung` and
+  `...dokument`. (#260)
+- The Elastic Companion accesses the tombstone tables. Those record
+  which objects have been deleted. Each tombstone record is 28 bytes
+  wide, so occasionally it might be advisable to clear tombstones older
+  than X amount of time. Currently only the EC uses them, but in the
+  future other companion applications might do that too.
+- New or Updated Configuration Options in the Backend:
+    - `REQUEST_LIMIT_INTERVAL` are now milliseconds instead of seconds
+    - `PUBLIC_URL` is to be filled with the public base URL via which the 
+      backend is reachable (i.e. the `/` path)
+    - `PAZUFA_TOMBSTONE_WARN_LIMIT` is the size after which for every
+      new delete a warning is printed that hints at how to clean up the
+      tombstone tables. Does not have to be configured manually.
+    - `DATABASE_CONNECTIONS_MIN`, `..._MAX` configure the connection
+      pool size of the backend
+- the Script under ./scripts/auth_tool.py is a helpful tool to create
+  update and delete keys. It is an interactive thing leading you through
+  the process.
+- The docker healthcheck has been removed from the runner image. You
+  need to implement your own if you want to have an indication of
+  container state.
 
 ## [0.3.6 / Spec 0.2.9] - 2026-11-12
 ### Added
