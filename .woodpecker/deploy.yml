@@ -1,6 +1,6 @@
 when:
   - event: tag
-    branch: main
+    ref: refs/tags/v*
   - event: manual
 
 variables:
@@ -17,7 +17,7 @@ labels:
 steps:
   # Compiles both binaries once (through the shared `builder` stage) and
   # pushes a mode=max registry cache so whichever target(s) below actually
-  # build never recompile from scratch. Only skipped in the abort case above.
+  # build, they should never recompile from scratch
   - name: prebuild-cache
     image: *builder_plugin 
     settings:
@@ -27,7 +27,7 @@ steps:
       target: builder
       platforms:
         - linux/amd64
-        - linux/aarch64
+        - linux/arm64
       dry_run: true
       build_args:
         - SWAGGER_UI: *swagger_ui_download_url
@@ -49,7 +49,7 @@ steps:
       target: pazufa-backend-runner
       platforms:
         - linux/amd64
-        - linux/aarch64
+        - linux/arm64
       tag: 
         - *version
         - latest
@@ -73,8 +73,8 @@ steps:
       target: elastic-companion-runner
       platforms:
         - linux/amd64
-        - linux/aarch64
-      tags: 
+        - linux/arm64
+      tag: 
         - *companion_version
         - latest
       build_args:
@@ -87,8 +87,7 @@ steps:
     when:
       path: [elastic-companion/Cargo.toml]
 
-  # Builds the `release-artifacts` target out of the build cache and writes
-  # the binaries to dist/linux_amd64/ and dist/linux_arm64/.
+  # Builds the `release-artifacts` target out of the build cache
   - name: artifacts-export
     image: *builder_plugin
     depends_on: [prebuild-cache]
@@ -99,12 +98,12 @@ steps:
       target: release-artifacts
       platforms:
         - linux/amd64
-        - linux/aarch64
+        - linux/arm64
       build_args:
         - SWAGGER_UI: *swagger_ui_download_url
       cache_images:
         - *build_cache
-      tags: 
+      tag: 
         - *version
         - latest
       username: pazufa

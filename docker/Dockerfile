@@ -2,7 +2,7 @@
 
 # BASE: everything up to here runs on the build host's architecture. Shared by
 # `spec` and `builder`; contains nothing that depends on the target platform.
-FROM --platform=$BUILDPLATFORM rust:1.100.1-slim-bookworm@sha256:4b64d6cd76f4fea3d8e96a2495cffcf55c2261bed61c6d47ccc05b25e0f112ff AS base
+FROM --platform=$BUILDPLATFORM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS base
 
 ENV SQLX_OFFLINE=true
 
@@ -44,7 +44,9 @@ COPY --from=sources / ./
 # .git is only needed by pazufa-backend-lib/build.rs (`git rev-parse HEAD`)
 RUN --mount=type=bind,source=.git,target=.git \
     nice cargo build --locked --bin pazufa-backend \
-    && target/debug/pazufa-backend --dump-spec | jq -S "." | yq -y > /openapi.yml
+    && target/debug/pazufa-backend --dump-spec > /tmp/openapi.json \
+    && jq -S "." /tmp/openapi.json | yq -y > /openapi.yml \
+    && test -s /openapi.yml
 
 # BUILDER: cross-compiles the release binaries for TARGETARCH on the build host,
 # so multi-platform builds never run under QEMU emulation.

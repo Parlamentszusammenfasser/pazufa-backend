@@ -41,10 +41,11 @@ steps:
     when: 
       path: [elastic-companion/Cargo.toml, pazufa-backend/Cargo.toml]
 
-  - name: build-amd64-dry-run-pb
+  - name: build-dry-run-pb
     image: docker.io/woodpeckerci/plugin-docker-buildx:6
     depends_on: [prebuild-cache]
     settings:
+      repo: pazufa/backend
       target: pazufa-backend-runner
       dockerfile: docker/Dockerfile
       context: .
@@ -60,10 +61,11 @@ steps:
     when: 
       path: [pazufa-backend/Cargo.toml]
 
-  - name: build-amd64-dry-run-ec
+  - name: build-dry-run-ec
     image: docker.io/woodpeckerci/plugin-docker-buildx:6
     depends_on: [prebuild-cache]
     settings:
+      repo: pazufa/elastic-companion
       target: elastic-companion-runner
       dockerfile: docker/Dockerfile
       context: .
