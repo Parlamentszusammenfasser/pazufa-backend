@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.*, vt.value FROM vorgang v\n        INNER JOIN vorgangstyp vt ON vt.id = v.typ\n        WHERE \n        v.id = $1\n        ",
+  "query": "SELECT v.*, vt.value, r.value as ressort_val FROM vorgang v\n        INNER JOIN vorgangstyp vt ON vt.id = v.typ\n        LEFT JOIN ressort r ON r.id = v.ressort\n        WHERE \n        v.id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,17 @@
             "name": "value"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "ressort_val",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "ressort",
+            "name": "value"
+          }
+        }
       }
     ],
     "parameters": {
@@ -129,8 +140,9 @@
       false,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "3af522939100baca16df2979981cf6394d51421fc08dcec80dcc59eb4aa0de4d"
+  "hash": "f3bd29f46cce3a79c730295fdb5796b4e3b1b6a4d579d6c387458b24ed75000f"
 }

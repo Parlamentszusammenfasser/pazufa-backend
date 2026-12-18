@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.*, p.value as parlv, st.value as stattyp\n        FROM station s\n        INNER JOIN gremium g ON g.id = s.gr_id\n        INNER JOIN parlament p ON p.id = g.parl\n        INNER JOIN stationstyp st ON st.id = s.typ\n        WHERE s.id=$1",
+  "query": "SELECT s.*, p.value as parlv, st.value as stattyp, g.name, g.wp, g.link as glink\n        FROM station s\n        INNER JOIN gremium g ON g.id = s.gr_id\n        INNER JOIN parlament p ON p.id = g.parl\n        INNER JOIN stationstyp st ON st.id = s.typ\n        WHERE s.id=$1",
   "describe": {
     "columns": [
       {
@@ -167,6 +167,39 @@
             "name": "value"
           }
         }
+      },
+      {
+        "ordinal": 15,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "gremium",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "wp",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "gremium",
+            "name": "wp"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "glink",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "gremium",
+            "name": "link"
+          }
+        }
       }
     ],
     "parameters": {
@@ -189,8 +222,11 @@
       false,
       true,
       false,
-      false
+      false,
+      false,
+      false,
+      true
     ]
   },
-  "hash": "e4bc4007ba7bd664a969a7254bef6cc57d2f7e679e6a6e40dd9708b8cec06115"
+  "hash": "71da7050fcc7fb11ab821779fbfc555f90a458d9c914eb746b9c468a059b991d"
 }

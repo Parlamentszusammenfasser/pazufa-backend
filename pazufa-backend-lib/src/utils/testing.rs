@@ -236,7 +236,7 @@ pub(crate) mod generate {
                     .expect("Failed to parse static datetime. Test broken.")
                     .to_utc(),
             ),
-            trojanergefahr: Some(2u8),
+            trojanergefahr: None,
             schlagworte: vec![],
             touched_by: vec![],
             stellungnahmen: vec![models::DokumentOrApiId::Dokument(Box::new(

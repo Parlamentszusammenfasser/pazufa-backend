@@ -1,15 +1,15 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT value from ressort WHERE id = $1",
+  "query": "SELECT s.value \n        FROM vg_sachgebiete vs, sachgebiet s\n        WHERE s.id = vs.sg_id AND vs.vg_id = $1\n        ORDER BY sg_id ASC\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "value",
-        "type_info": "Varchar",
+        "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "ressort",
+            "table": "sachgebiet",
             "name": "value"
           }
         }
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "9e01a939adb14ad2ad23565d855a19e90733bf447a685602a3cd7c00af73de01"
+  "hash": "0fc0d0fb354f814bce2d2c80a33b04f877e0d28787bb2da7bcdda8f631f46f62"
 }

@@ -179,14 +179,19 @@ pub async fn vorgang_by_id_ims(
 /// Returns a vorgang by it's database id
 /// # Errors
 /// can fail due to database errors
+#[allow(
+    clippy::too_many_lines,
+    reason = "either that or arbitrarily chopped functions that do the same thing"
+)]
 pub async fn vorgang_by_id(
     id: i32,
     expand: bool,
     executor: &mut sqlx::PgTransaction<'_>,
 ) -> Result<models::Vorgang> {
     let pre_vg = sqlx::query!(
-        "SELECT v.*, vt.value FROM vorgang v
+        "SELECT v.*, vt.value, r.value as ressort_val FROM vorgang v
         INNER JOIN vorgangstyp vt ON vt.id = v.typ
+        LEFT JOIN ressort r ON r.id = v.ressort
         WHERE 
         v.id = $1
         ",
@@ -195,22 +200,19 @@ pub async fn vorgang_by_id(
     .fetch_one(&mut **executor)
     .await?;
 
-    let ressort = sqlx::query!("SELECT value from ressort WHERE id = $1", pre_vg.ressort)
-        .map(|r| Ressort::from_str(&r.value))
-        .fetch_optional(&mut **executor)
-        .await?;
-    let ressort = if let Some(ressort) = ressort {
-        Some(ressort.map_err(|e| PazufaError::Other {
-            message: format!("unknown ressort value from the database: {e}"),
-        })?)
+    let ressort: Option<Ressort> = if let Some(ressort) = pre_vg.ressort_val {
+        let r = ressort.parse().map_err(|v| {
+            PazufaError::other(format!("Unknown Ressort value in the database: {v}"))
+        })?;
+        Some(r)
     } else {
         None
     };
     let sachgebiete = sqlx::query!(
         "SELECT s.value 
         FROM vg_sachgebiete vs, sachgebiet s
-        WHERE
-            s.id = vs.sg_id AND vs.vg_id = $1
+        WHERE s.id = vs.sg_id AND vs.vg_id = $1
+        ORDER BY sg_id ASC
         ",
         id
     )
@@ -223,11 +225,10 @@ pub async fn vorgang_by_id(
         message: format!("unknown sachgebiet value from the database: {e}"),
     })?;
 
-    let links = sqlx::query!(
+    let links = sqlx::query_scalar!(
         "SELECT link FROM rel_vorgang_links WHERE vg_id = $1 ORDER BY link ASC",
         id
     )
-    .map(|row| row.link)
     .fetch_all(&mut **executor)
     .await?;
 
@@ -327,71 +328,98 @@ pub async fn vorgang_by_id(
     })
 }
 
+async fn station_doks_expanded(
+    id: i32,
+    executor: &mut sqlx::PgTransaction<'_>,
+) -> Result<Vec<models::DokumentOrApiId>> {
+    let doks = sqlx::query_scalar!(
+        "SELECT d.id FROM rel_station_dokument rsd
+        INNER JOIN dokument d ON d.id = rsd.dok_id
+        WHERE rsd.stat_id = $1
+        ORDER BY d.link ASC",
+        id
+    )
+    .fetch_all(&mut **executor)
+    .await?;
+    let mut final_doks = vec![];
+    for d in doks {
+        final_doks.push(models::DokumentOrApiId::Dokument(Box::new(
+            dokument_by_id(d, &mut *executor).await?,
+        )));
+    }
+    Ok(final_doks)
+}
+async fn station_doks_contracted(
+    id: i32,
+    executor: &mut sqlx::PgTransaction<'_>,
+) -> Result<Vec<models::DokumentOrApiId>> {
+    Ok(sqlx::query!(
+        "SELECT d.api_id FROM rel_station_dokument rsd
+        INNER JOIN dokument d ON d.id = rsd.dok_id
+        WHERE rsd.stat_id = $1
+        ORDER BY d.link ASC",
+        id
+    )
+    .map(|r| models::DokumentOrApiId::ApiId(r.api_id))
+    .fetch_all(&mut **executor)
+    .await?)
+}
+async fn station_stln_expanded(
+    id: i32,
+    executor: &mut sqlx::PgTransaction<'_>,
+) -> Result<Vec<models::DokumentOrApiId>> {
+    let doks = sqlx::query_scalar!(
+        "SELECT id FROM rel_station_stln rss 
+        INNER JOIN dokument d ON d.id = rss.dok_id 
+        WHERE rss.stat_id = $1
+        ORDER BY d.link ASC",
+        id
+    )
+    .fetch_all(&mut **executor)
+    .await?;
+    let mut final_doks = vec![];
+    for d in doks {
+        final_doks.push(models::DokumentOrApiId::Dokument(Box::new(
+            dokument_by_id(d, &mut *executor).await?,
+        )));
+    }
+    Ok(final_doks)
+}
+async fn station_stln_contracted(
+    id: i32,
+    executor: &mut sqlx::PgTransaction<'_>,
+) -> Result<Vec<models::DokumentOrApiId>> {
+    Ok(sqlx::query!(
+        "SELECT api_id FROM rel_station_stln rss 
+        INNER JOIN dokument d ON d.id = rss.dok_id 
+        WHERE rss.stat_id = $1
+        ORDER BY d.link ASC",
+        id
+    )
+    .map(|r| models::DokumentOrApiId::ApiId(r.api_id))
+    .fetch_all(&mut **executor)
+    .await?)
+}
+
 /// Returns a station by it's database id
 /// # Errors
-/// can fail due to database errors
+/// returns Err(_) when
+/// - the database IO fails
+/// - u16 cannot fit the number recorded in the database for `wp` or `meta_tiebreaker`
 pub async fn station_by_id(
     id: i32,
     expand: bool,
     executor: &mut sqlx::PgTransaction<'_>,
 ) -> Result<models::Station> {
     let doks = if expand {
-        let doks = sqlx::query_scalar!(
-            "SELECT d.id FROM rel_station_dokument rsd
-        INNER JOIN dokument d ON d.id = rsd.dok_id
-        WHERE rsd.stat_id = $1
-        ORDER BY d.link ASC",
-            id
-        )
-        .fetch_all(&mut **executor)
-        .await?;
-        let mut final_doks = vec![];
-        for d in doks {
-            final_doks.push(models::DokumentOrApiId::Dokument(Box::new(
-                dokument_by_id(d, &mut *executor).await?,
-            )));
-        }
-        final_doks
+        station_doks_expanded(id, executor).await?
     } else {
-        sqlx::query!(
-            "SELECT d.api_id FROM rel_station_dokument rsd
-        INNER JOIN dokument d ON d.id = rsd.dok_id
-        WHERE rsd.stat_id = $1
-        ORDER BY d.link ASC",
-            id
-        )
-        .map(|r| models::DokumentOrApiId::ApiId(r.api_id))
-        .fetch_all(&mut **executor)
-        .await?
+        station_doks_contracted(id, executor).await?
     };
     let stellungnahmen = if expand {
-        let doks = sqlx::query_scalar!(
-            "SELECT id FROM rel_station_stln rss 
-        INNER JOIN dokument d ON d.id = rss.dok_id 
-        WHERE rss.stat_id = $1
-        ORDER BY d.link ASC",
-            id
-        )
-        .fetch_all(&mut **executor)
-        .await?;
-        let mut final_doks = vec![];
-        for d in doks {
-            final_doks.push(models::DokumentOrApiId::Dokument(Box::new(
-                dokument_by_id(d, &mut *executor).await?,
-            )));
-        }
-        final_doks
+        station_stln_expanded(id, executor).await?
     } else {
-        sqlx::query!(
-            "SELECT api_id FROM rel_station_stln rss 
-        INNER JOIN dokument d ON d.id = rss.dok_id 
-        WHERE rss.stat_id = $1
-        ORDER BY d.link ASC",
-            id
-        )
-        .map(|r| models::DokumentOrApiId::ApiId(r.api_id))
-        .fetch_all(&mut **executor)
-        .await?
+        station_stln_contracted(id, executor).await?
     };
 
     let additional_links = sqlx::query!("SELECT link FROM rel_station_link WHERE stat_id = $1", id)
@@ -399,7 +427,7 @@ pub async fn station_by_id(
         .fetch_all(&mut **executor)
         .await?;
     let temp_stat = sqlx::query!(
-        "SELECT s.*, p.value as parlv, st.value as stattyp
+        "SELECT s.*, p.value as parlv, st.value as stattyp, g.name, g.wp, g.link as glink
         FROM station s
         INNER JOIN gremium g ON g.id = s.gr_id
         INNER JOIN parlament p ON p.id = g.parl
@@ -409,26 +437,17 @@ pub async fn station_by_id(
     )
     .fetch_one(&mut **executor)
     .await?;
-
-    let gremium = sqlx::query!(
-        "SELECT p.value, g.name, g.wp, g.link 
-        FROM gremium g INNER JOIN parlament p on p.id = g.parl
-        WHERE g.id = $1",
-        temp_stat.gr_id
-    )
-    .map(|x| {
-        Result::<models::Gremium>::Ok(models::Gremium {
-            name: x.name,
-            wahlperiode: u16::try_from(x.wp)?,
-            parlament: models::Parlament::from_str(&x.value).map_err(|_e| PazufaError::Other {
-                message: format!("Invalid parliament in database: {}", x.value),
-            })?,
-            link: x.link,
-        })
-    })
-    .fetch_one(&mut **executor)
-    .await??;
-    let trojanergefahr = temp_stat.trojanergefahr.map(u8::try_from).transpose()?;
+    let gremium = models::Gremium {
+        name: temp_stat.name,
+        wahlperiode: u16::try_from(temp_stat.wp)?,
+        parlament: models::Parlament::from_str(&temp_stat.parlv).map_err(|_e| {
+            PazufaError::other(format!(
+                "Invalid parliament in database: {}",
+                temp_stat.parlv
+            ))
+        })?,
+        link: temp_stat.glink,
+    };
 
     let meta_tiebreaker = temp_stat.tiebreak_ordering.map(u16::try_from).transpose()?;
 
@@ -442,7 +461,7 @@ pub async fn station_by_id(
         zp_start: temp_stat.zp_start,
         zp_modifiziert: Some(temp_stat.zp_modifiziert),
 
-        trojanergefahr,
+        trojanergefahr: None,
         titel: temp_stat.titel,
         gremium,
         api_id: Some(temp_stat.api_id),
@@ -488,76 +507,66 @@ pub async fn vorgang_by_parameter(
 
 #[cfg(test)]
 mod test {
+    use super::{VGGetParameters, vorgang_dbid, vorgang_fetch_dbids};
+    use crate::api::PutResponse;
     use crate::{
         api::vorgang::vorgang_put,
         utils::testing::{TestSetup, generate},
     };
+    use pazufa_models::{
+        self as models,
+        dokument::HashWrapper,
+        enumerations::{Ressort, Sachgebiet},
+    };
     use pazufa_models::{DokumentOrApiId, params};
+    use std::collections::{HashMap, HashSet};
     use uuid::Uuid;
 
-    /// tests
-    /// `pub async fn vorgang_fetch_dbids<'e, E: sqlx::PgExecutor<'e>>(`
-    /// with all variants of failing and nonfailing inputs
-    #[tokio::test]
-    async fn filtering_vorgaenge() {
-        use super::{VGGetParameters, vorgang_dbid, vorgang_fetch_dbids};
-        use crate::api::PutResponse;
-        use pazufa_models::{
-            self as models,
-            dokument::HashWrapper,
-            enumerations::{Ressort, Sachgebiet},
-        };
-        use std::collections::HashSet;
-
-        fn ts(s: &str) -> chrono::DateTime<chrono::Utc> {
-            chrono::DateTime::parse_from_rfc3339(s)
-                .expect("static datetime")
-                .to_utc()
+    fn ts(s: &str) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::parse_from_rfc3339(s)
+            .expect("static datetime")
+            .to_utc()
+    }
+    /// default Vorgang, made unique so it does not merge with its siblings
+    fn unique_vorgang(
+        n: u8,
+        wp: u16,
+        zp_start: &str,
+        initiatoren: Vec<models::Autor>,
+        ressort: Option<Ressort>,
+        sachgebiete: Vec<Sachgebiet>,
+    ) -> models::Vorgang {
+        let mut vg = generate::default_vorgang();
+        vg.api_id = Uuid::from_u128(0xf117_0000_0000_0000_0000_0000_0000_0000 | u128::from(n));
+        vg.wahlperiode = wp;
+        vg.initiatoren = initiatoren;
+        vg.ressort = ressort;
+        vg.sachgebiete = sachgebiete;
+        for id in &mut vg.ids {
+            id.id = format!("{}-{n}", id.id);
         }
-        /// default Vorgang, made unique so it does not merge with its siblings
-        fn unique_vorgang(
-            n: u8,
-            wp: u16,
-            zp_start: &str,
-            initiatoren: Vec<models::Autor>,
-            ressort: Option<Ressort>,
-            sachgebiete: Vec<Sachgebiet>,
-        ) -> models::Vorgang {
-            let mut vg = generate::default_vorgang();
-            vg.api_id = Uuid::from_u128(0xf117_0000_0000_0000_0000_0000_0000_0000 | u128::from(n));
-            vg.wahlperiode = wp;
-            vg.initiatoren = initiatoren;
-            vg.ressort = ressort;
-            vg.sachgebiete = sachgebiete;
-            for id in &mut vg.ids {
-                id.id = format!("{}-{n}", id.id);
+        let stat = &mut vg.stationen[0];
+        stat.api_id = Some(Uuid::from_u128(
+            0xf117_5717_0000_0000_0000_0000_0000_0000 | u128::from(n),
+        ));
+        stat.gremium.wahlperiode = wp;
+        stat.zp_start = ts(zp_start);
+        for (i, d) in stat
+            .dokumente
+            .iter_mut()
+            .chain(stat.stellungnahmen.iter_mut())
+            .enumerate()
+        {
+            if let DokumentOrApiId::Dokument(d) = d {
+                d.api_id = Some(Uuid::from_u128(
+                    0xf117_d0c0_0000_0000_0000_0000_0000_0000 | (u128::from(n) << 8) | i as u128,
+                ));
+                d.hash = HashWrapper::Legacy(format!("f117{n:02x}{i:02x}{}", "0".repeat(40)));
             }
-            let stat = &mut vg.stationen[0];
-            stat.api_id = Some(Uuid::from_u128(
-                0xf117_5717_0000_0000_0000_0000_0000_0000 | u128::from(n),
-            ));
-            stat.gremium.wahlperiode = wp;
-            stat.zp_start = ts(zp_start);
-            for (i, d) in stat
-                .dokumente
-                .iter_mut()
-                .chain(stat.stellungnahmen.iter_mut())
-                .enumerate()
-            {
-                if let DokumentOrApiId::Dokument(d) = d {
-                    d.api_id = Some(Uuid::from_u128(
-                        0xf117_d0c0_0000_0000_0000_0000_0000_0000
-                            | (u128::from(n) << 8)
-                            | i as u128,
-                    ));
-                    d.hash = HashWrapper::Legacy(format!("f117{n:02x}{i:02x}{}", "0".repeat(40)));
-                }
-            }
-            vg
         }
-
-        let scenario = TestSetup::new("filtering_vorgaenge").await;
-
+        vg
+    }
+    async fn filtering_setup(scenario: &TestSetup) -> crate::Result<HashMap<i32, &'static str>> {
         let vg_a = unique_vorgang(
             1,
             20,
@@ -586,9 +595,8 @@ mod test {
             vec![Sachgebiet::Wahlen],
         );
         for vg in [&vg_a, &vg_b, &vg_c] {
-            let rsp = vorgang_put(&scenario.server, 1, &params::XScraperId(Uuid::now_v7()), vg)
-                .await
-                .expect("Failed to push Vorgang");
+            let rsp =
+                vorgang_put(&scenario.server, 1, &params::XScraperId(Uuid::now_v7()), vg).await?;
             assert!(
                 matches!(rsp, PutResponse::Success),
                 "Unexpected put response for {}: {rsp:?}",
@@ -596,16 +604,30 @@ mod test {
             );
         }
 
-        let pool = &scenario.server.sqlx_db;
-        let mut dbid = std::collections::HashMap::new();
+        let mut dbid = HashMap::new();
         for (name, vg) in [("a", &vg_a), ("b", &vg_b), ("c", &vg_c)] {
-            let id = vorgang_dbid(vg.api_id, pool)
-                .await
-                .expect("db lookup")
+            let id = vorgang_dbid(vg.api_id, &scenario.server.sqlx_db)
+                .await?
                 .unwrap_or_else(|| panic!("Vorgang {name} was not inserted"));
             dbid.insert(id, name);
         }
         assert_eq!(dbid.len(), 3, "Vorgänge were merged instead of inserted");
+        Ok(dbid)
+    }
+    /// tests
+    /// `pub async fn vorgang_fetch_dbids<'e, E: sqlx::PgExecutor<'e>>(`
+    /// with all variants of failing and nonfailing inputs
+    #[tokio::test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "The lines come from a long list of test cases that cannot really be reduced further"
+    )]
+    async fn filtering_vorgaenge() {
+        let scenario = TestSetup::new("filtering_vorgaenge").await;
+        let pool = &scenario.server.sqlx_db;
+        let dbid = filtering_setup(&scenario)
+            .await
+            .expect("DB Setup for filtering tests failed");
 
         let fetch = async |filters: VGGetParameters| -> HashSet<&str> {
             let dbg = format!("{filters:?}");
