@@ -4,7 +4,7 @@ use crate::db::KeyIndex;
 use crate::db::insert::{self, insert_or_retrieve_autor};
 use crate::error::DataValidationError;
 use crate::utils::notify::notify_ambiguous_match;
-use crate::utils::tracing::{Action, LoggedObject};
+use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use crate::{PazufaServer, Result};
 use pazufa_models::enumerations::{HashStrategy, Mime};
 use pazufa_models::{self as models, RoundTimestamp};
@@ -201,7 +201,7 @@ pub(crate) async fn execute_merge_dokument(
     );
 
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Update,
     object = %LoggedObject::Dokument,
     api_id_in = ?model.api_id,

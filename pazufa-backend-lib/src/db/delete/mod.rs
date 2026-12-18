@@ -1,5 +1,5 @@
 use crate::Result;
-use crate::utils::tracing::{Action, LoggedObject};
+use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use sqlx::PgExecutor;
 use tracing::{debug, info, instrument};
 use uuid::Uuid;
@@ -38,7 +38,7 @@ pub async fn delete_vorgang_by_api_id<'e, E: PgExecutor<'e>>(
         .await?;
 
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Delete,
     object = %LoggedObject::Vorgang,
     api_id = %api_id,
@@ -61,7 +61,7 @@ pub async fn bulk_delete_vorgang<'e, E: PgExecutor<'e>>(
     .await?;
     for api_id in api_ids {
         info!(
-        target: "obj",
+        target: OBJLOG_TARGET,
         action = %Action::Delete,
         object = %LoggedObject::Vorgang,
         api_id = %api_id,
@@ -81,7 +81,7 @@ pub async fn delete_sitzung_by_api_id<'e, E: PgExecutor<'e>>(
         .execute(executor)
         .await?;
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Delete,
     object = %LoggedObject::Sitzung,
     api_id = %api_id,
@@ -101,7 +101,7 @@ pub async fn delete_dokument_by_api_id<'e, E: PgExecutor<'e>>(
         .execute(executor)
         .await?;
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Delete,
     object = %LoggedObject::Dokument,
     api_id = %api_id,

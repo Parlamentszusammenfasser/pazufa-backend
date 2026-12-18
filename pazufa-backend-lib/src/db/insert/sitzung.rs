@@ -1,7 +1,7 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
 use crate::db::merge::execute;
-use crate::utils::tracing::{Action, LoggedObject};
+use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
 use sqlx::PgTransaction;
@@ -98,7 +98,7 @@ pub async fn insert_sitzung(
     .execute(&mut **tx)
     .await?;
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Create,
     object = %LoggedObject::Sitzung,
     api_id = %api_id,

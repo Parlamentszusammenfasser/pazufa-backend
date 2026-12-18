@@ -1,6 +1,6 @@
 use crate::db::KeyIndex;
 use crate::db::insert;
-use crate::utils::tracing::{Action, LoggedObject};
+use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
 use tracing::info;
@@ -75,7 +75,7 @@ pub(crate) async fn execute_merge_station(
 
     update_scraper_touched_station(db_id, scraper_id, collector_key, tx, srv).await?;
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Update,
     object = %LoggedObject::Station,
     api_id_in = ?model.api_id,

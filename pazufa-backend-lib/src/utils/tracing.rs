@@ -2,15 +2,15 @@
     clippy::expect_used,
     reason = "All code runs at server startup, so cannot cause runtime failure."
 )]
-// TODO:
-// 1. DONE console logging according to RUST_LOG (already exists)
-// 2. DONE error logging for everything {warn, error}
-// 3. a subscriber that catches the (for now) email warnings (`Actionable`)
-// 4. DONE a subscriber that logs object creations, deletions and merges
+#![allow(
+    clippy::disallowed_macros,
+    reason = "info! is not picked up because tracing is set up here"
+)]
 
 use std::path::PathBuf;
-use tracing::info;
 use tracing_subscriber::{Layer, registry::LookupSpan};
+
+pub const OBJLOG_TARGET: &str = "obj";
 
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
@@ -72,6 +72,7 @@ impl Logging {
     /// # Panics
     /// Can panic if the log files cannot be created due to permission issues, full disks or other
     /// IO Errors
+    #[must_use]
     pub fn error_layer<S>(&self) -> Box<dyn Layer<S> + Send + Sync + 'static>
     where
         S: tracing::subscriber::Subscriber,
@@ -86,12 +87,14 @@ impl Logging {
         if let Some(parent) = self.error_log.parent()
             && !parent.exists()
         {
-            info!("Directory {} does not exist, creating...", parent.display());
+            println!(
+                "Log Directory {} does not exist, creating...",
+                parent.display()
+            );
             if let Err(e) = std::fs::create_dir_all(parent) {
                 panic!(
-                    "Insufficient permissions to create error log directory at {}: {}",
-                    parent.display(),
-                    e
+                    "Unable to create error log directory at {}: {e}",
+                    parent.display()
                 );
             }
         }
@@ -116,6 +119,7 @@ impl Logging {
     /// # Panics
     /// Can panic if the log files cannot be created due to permission issues, full disks or other
     /// IO Errors
+    #[must_use]
     pub fn object_log_layer<S>(&self) -> Box<dyn Layer<S> + Send + Sync + 'static>
     where
         S: tracing::subscriber::Subscriber,
@@ -131,12 +135,14 @@ impl Logging {
             if let Some(parent) = object_log.parent()
                 && !parent.exists()
             {
-                info!("Directory {} does not exist, creating...", parent.display());
+                println!(
+                    "Log Directory {} does not exist, creating...",
+                    parent.display()
+                );
                 if let Err(e) = std::fs::create_dir_all(parent) {
                     panic!(
-                        "Insufficient permissions to create object log directory at {}: {}",
-                        parent.display(),
-                        e
+                        "Unable to create object log directory at {}: {e}",
+                        parent.display()
                     );
                 }
             }
@@ -149,7 +155,7 @@ impl Logging {
 
             fmt.with_writer(file)
                 .with_filter(tracing_subscriber::filter::filter_fn(|meta| {
-                    meta.target() == "obj" && meta.is_event()
+                    meta.target() == OBJLOG_TARGET && meta.is_event()
                 }))
                 .boxed()
         } else {

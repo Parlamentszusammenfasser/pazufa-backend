@@ -1,6 +1,6 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
-use crate::utils::tracing::{Action, LoggedObject};
+use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
 use pazufa_models::enumerations::{HashStrategy, Mime};
@@ -182,7 +182,7 @@ pub async fn insert_dokument(
     .execute(&mut **tx)
     .await?;
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Create,
     object = %LoggedObject::Dokument,
     api_id = ?dapi,

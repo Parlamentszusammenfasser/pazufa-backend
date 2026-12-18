@@ -2,7 +2,7 @@ use super::KeyIndex;
 use crate::db::gen_identifier;
 use crate::db::merge::execute;
 use crate::error::DataValidationError;
-use crate::utils::tracing::{Action, LoggedObject};
+use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use crate::{PazufaServer, Result};
 use pazufa_models::{self as models, Zusammenfassungstupel};
 use sqlx::PgTransaction;
@@ -320,7 +320,7 @@ pub async fn insert(
 
     debug!(api_id = %vg_id, "Vorgang Insertion Successful");
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Create,
     object = %LoggedObject::Vorgang,
     api_id = %vg.api_id,
@@ -422,7 +422,7 @@ pub async fn insert_station(
     insert_schlagworte_of_vorgang(vg_id, &stat.schlagworte, tx).await?;
 
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Create,
     object = %LoggedObject::Station,
     api_id = ?sapi,

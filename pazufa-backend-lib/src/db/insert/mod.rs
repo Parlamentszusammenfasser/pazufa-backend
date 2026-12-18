@@ -4,10 +4,11 @@ pub mod vorgang;
 
 use super::KeyIndex;
 use crate::Result;
-pub use dokument::{insert_dokument, insert_schlagworte_of_dok};
 use pazufa_models as models;
-pub use sitzung::insert_sitzung;
 use sqlx::PgTransaction;
+
+pub use dokument::{insert_dokument, insert_schlagworte_of_dok};
+pub use sitzung::insert_sitzung;
 pub use vorgang::{
     insert as insert_vorgang, insert_schlagworte_of_vorgang, insert_station,
     update_scraper_touched_vorgang,
@@ -32,33 +33,6 @@ pub(crate) async fn insert_or_retrieve_gremium(
         return Ok(ogid);
     }
 
-    let similarity = sqlx::query!(
-        r#"SELECT g.wp,g.name, SIMILARITY(name, $1) as "sim!", g.link
-        FROM gremium g, parlament p
-        WHERE SIMILARITY(name, $1) > 0.66 AND 
-        g.parl = p.id AND p.value = $2"#,
-        gr.name,
-        gr.parlament.to_string()
-    )
-    .map(|r| {
-        Ok((
-            r.sim,
-            models::Gremium {
-                link: r.link,
-                parlament: gr.parlament,
-                wahlperiode: u16::try_from(r.wp)?,
-                name: r.name,
-            },
-        ))
-    })
-    .fetch_all(&mut **tx)
-    .await?
-    .drain(..)
-    .collect::<Result<Vec<_>>>()?;
-    tracing::info!(
-        target = "obj",
-        "New Gremium; Similarity vector: {similarity:?}"
-    );
     let id = sqlx::query_scalar!(
         "INSERT INTO gremium(name, parl, wp, link) VALUES 
         ($1, (SELECT id FROM parlament p WHERE p.value = $2), $3, $4) 

@@ -16,6 +16,10 @@ macro_rules! check_large_tables {
 }
 
 /// logs that the vorgangs with these ids have been deleted
+/// # Errors
+/// Can return Err(_) if
+/// - the returned row count (i64) holds a larger value than usize can fit
+/// - a database error occurs
 pub async fn log_bulk_delete_vorgang<'e, E: PgExecutor<'e>>(
     database_ids: &[i32],
     executor: E,
@@ -39,6 +43,10 @@ pub async fn log_bulk_delete_vorgang<'e, E: PgExecutor<'e>>(
     Ok(())
 }
 /// logs that the dokuments with these ids have been deleted
+/// # Errors
+/// Can return Err(_) if
+/// - the returned row count (i64) holds a larger value than usize can fit
+/// - a database error occurs
 pub async fn log_bulk_delete_dokument<'e, E: PgExecutor<'e>>(
     database_ids: &[i32],
     executor: E,
@@ -62,6 +70,10 @@ pub async fn log_bulk_delete_dokument<'e, E: PgExecutor<'e>>(
     Ok(())
 }
 /// logs that the sitzungs with these ids have been deleted
+/// # Errors
+/// Can return Err(_) if
+/// - the returned row count (i64) holds a larger value than usize can fit
+/// - a database error occurs
 pub async fn log_bulk_delete_sitzung<'e, E: PgExecutor<'e>>(
     database_ids: &[i32],
     executor: E,

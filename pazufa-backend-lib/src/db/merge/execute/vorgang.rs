@@ -4,7 +4,7 @@ use crate::db::KeyIndex;
 use crate::db::insert::{self, insert_or_retrieve_autor, update_scraper_touched_vorgang};
 use crate::error::DataValidationError;
 use crate::utils::notify::notify_ambiguous_match;
-use crate::utils::tracing::{Action, LoggedObject};
+use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use crate::{PazufaServer, Result};
 use pazufa_models::enumerations::Sachgebiet;
 use pazufa_models::{self as models, Autor, Lobbyregistereintrag, RoundTimestamp, VgIdent};
@@ -238,7 +238,7 @@ pub(crate) async fn execute_merge_vorgang(
     }
 
     info!(
-    target: "obj",
+    target: OBJLOG_TARGET,
     action = %Action::Update,
     object = %LoggedObject::Vorgang,
     api_id_in = %model.api_id,

@@ -11,8 +11,6 @@ use std::sync::Arc;
 
 mod fetch;
 
-/// Directory of run record for our indices
-const LAST_RUN_RECORD_PATH: &str = ".last_run";
 const MAX_HALVED: i64 = (u32::MAX / 2) as i64;
 
 #[derive(Parser, Debug)]
@@ -122,12 +120,12 @@ async fn main() -> Result<()> {
     let credentials = match (&config.es_user, &config.es_pass, &config.es_apikey) {
         (Some(u), Some(p), None) => Credentials::Basic(u.clone(), p.clone()),
         (None, None, Some(api_key)) => Credentials::ApiKey("ApiKey".into(), api_key.clone()),
-        (Some(_), Some(_), Some(_)) | (None, Some(_), Some(_)) | (Some(_), None, Some(_)) => {
+        (Some(_) | None, Some(_), Some(_)) | (Some(_), None, Some(_)) => {
             bail!(
                 "Ambiguous authentication Credentials: Please use either user/password or api key based auth"
             )
         }
-        (Some(_), None, None) | (None, Some(_), None) | (None, None, None) => {
+        (Some(_) | None, None, None) | (None, Some(_), None) => {
             bail!("Incomplete Authentication Credentials")
         }
     };

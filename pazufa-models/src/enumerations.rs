@@ -718,16 +718,10 @@ impl TryFrom<i32> for Sachgebiet {
     }
 }
 impl From<Sachgebiet> for i32 {
+    /// SAFETY: Sachgebiet has an explicit repr(u16), so the values always fit into u16, and thus
+    /// i32
     fn from(value: Sachgebiet) -> Self {
-        match serde_json::to_value(value).expect("Expected the value to fit into number") {
-            serde_json::Value::Number(n) => {
-                i32::try_from(n.as_i64().expect("this number is small enough"))
-                    .expect("Number is small enough")
-            }
-            _ => {
-                unreachable!()
-            }
-        }
+        i32::from(value as u16)
     }
 }
 
