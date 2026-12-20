@@ -8,14 +8,14 @@ use std::{collections::BTreeMap, fmt::Display};
 // one byte per input: the sentinels below, or the ascii byte of an alphabetical character
 // the derived ordering is: End < Start < Epsilon < Other < literals
 #[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
-struct InputChar(u8);
+pub(crate) struct InputChar(u8);
 
 impl InputChar {
-    const END: Self = Self(0);
-    const START: Self = Self(1);
-    const EPSILON: Self = Self(2);
+    pub(crate) const END: Self = Self(0);
+    pub(crate) const START: Self = Self(1);
+    pub(crate) const EPSILON: Self = Self(2);
     // stands in for any non-alphabetical input, no transition ever consumes it
-    const INVALID: Self = Self(3);
+    pub(crate) const INVALID: Self = Self(3);
 
     fn literal(c: char) -> Option<Self> {
         u8::try_from(c)
@@ -38,12 +38,12 @@ impl std::fmt::Debug for InputChar {
 }
 
 #[derive(Debug, Default)]
-struct State {
-    transitions: BTreeMap<InputChar, Vec<usize>>,
+pub(crate) struct State {
+    pub(crate) transitions: BTreeMap<InputChar, Vec<usize>>,
 }
 #[derive(Debug)]
 pub struct RegexNfa {
-    states: Vec<State>,
+    pub(crate) states: Vec<State>,
 }
 
 impl Display for RegexNfa {

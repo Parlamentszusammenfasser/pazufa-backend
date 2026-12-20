@@ -7,6 +7,7 @@ use std::error::Error;
 use std::fmt::Display;
 
 mod conflicts;
+mod dfa;
 mod nfa;
 mod parser;
 
