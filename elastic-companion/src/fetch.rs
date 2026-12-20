@@ -1,5 +1,6 @@
 use crate::Config;
 use anyhow::Result;
+use elasticsearch::http::response::Response;
 use elasticsearch::{BulkOperation, BulkOperations, BulkParts, Elasticsearch};
 use pazufa_backend_lib::db::retrieve;
 use serde::Serialize;
@@ -7,6 +8,7 @@ use sqlx::{PgPool, PgTransaction};
 use std::sync::Arc;
 use tokio::sync::mpsc::Receiver;
 use tokio::sync::mpsc::Sender;
+use tracing::warn;
 
 type TSType = chrono::DateTime<chrono::Utc>;
 const PER_PAGE_MAX: u32 = 10;
@@ -43,11 +45,16 @@ async fn send_batches<B: Serialize, T: Into<BulkOperation<B>>>(
         for op in ops {
             bulk_operations.push(op)?;
         }
-        let _ = es_client
+        if let Err(e) = es_client
             .bulk(bulk_parts.clone())
             .body(vec![bulk_operations])
             .send()
-            .await?;
+            .await
+            .and_then(Response::error_for_status_code)
+        {
+            warn!("Failed to send to elasticsearch: {e}");
+            return Err(e.into());
+        }
     }
     Ok(())
 }
