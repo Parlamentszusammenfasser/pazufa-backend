@@ -1,5 +1,5 @@
 use crate::nfa::{InputChar, RegexNfa, State as NfaState};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Default)]
 struct BuildingState {
@@ -22,10 +22,23 @@ impl From<BuildingState> for State {
 struct RegexDfa {
     states: Box<[State]>,
 }
+impl RegexDfa {
+    pub fn estimated_size(&self) -> usize {
+        self.states.iter().fold(0usize, |accu, st| {
+            accu.saturating_add(std::mem::size_of_val(st))
+                .saturating_add(st.transitions.len().saturating_mul(
+                    std::mem::size_of::<InputChar>().saturating_add(std::mem::size_of::<usize>()),
+                ))
+        })
+    }
+}
 
 impl From<RegexNfa> for RegexDfa {
     fn from(value: RegexNfa) -> Self {
-        let mut states = vec![BuildingState::default()];
+        let mut states = vec![BuildingState {
+            transitions: BTreeMap::new(),
+            powerset_of: vec![0],
+        }];
 
         construct_dfa(&value.states, &mut states, &[0], 0);
         let mut states: Vec<_> = states.into_iter().map(State::from).collect();
@@ -53,14 +66,12 @@ fn insert_or_get(state_set: &[usize], dfa_states: &mut Vec<BuildingState>) -> us
     }
 }
 
-/// This assumes a non-epsilon NFA with a single initial state at `nfa_states[0]`
 fn construct_dfa(
     nfa_states: &[NfaState],
     dfa_states: &mut Vec<BuildingState>,
     nfa_at: &[usize], // indices of which state(s) we are "at" right now
     dfa_at: usize,
 ) {
-    println!("called like: {nfa_at:?} / {dfa_at}");
     if !dfa_states[dfa_at].transitions.is_empty() {
         return;
     }
@@ -76,16 +87,23 @@ fn construct_dfa(
             }
         }
     }
+    let powerset_map: BTreeMap<_, _> = powerset_map
+        .into_iter()
+        .map(|(k, mut v)| {
+            v.sort_unstable();
+            (k, v)
+        })
+        .collect();
     // now powerset contains a unique char -> states mapping
     let mut non_visited = vec![];
-    for (input, target_states) in &powerset_map {
-        let target_idx = insert_or_get(target_states, dfa_states);
-        // if a state was visited once, it is correct forever
-        dfa_states[dfa_at].transitions.insert(*input, target_idx);
+    for (input, target_states) in powerset_map {
+        let target_idx = insert_or_get(&target_states, dfa_states);
+
+        dfa_states[dfa_at].transitions.insert(input, target_idx);
         non_visited.push((target_states, target_idx));
     }
     for (states, idx) in non_visited {
-        construct_dfa(nfa_states, dfa_states, states, idx);
+        construct_dfa(nfa_states, dfa_states, &states, idx);
     }
 }
 fn minimize_dfa(states: &mut Vec<State>) {
@@ -96,9 +114,18 @@ fn minimize_dfa(states: &mut Vec<State>) {
 mod test {
     #[test]
     fn mini_dfa() {
-        let rx = "ABB|ABA*";
+        let rx =
+            "((E*R+)?S?F?)?I(Z|(LA*(Z|LN|LA*(Z|L?N|L?J((C|G(C|KC?))|(VL(J(C|G(C|KC?))|N)))))))";
         let nfa = crate::Regex::new(rx).expect("regex invalid");
+        let states = nfa.nfa.states.len();
+        let est_sz = nfa.estimated_mem_size();
         let dfa = super::RegexDfa::from(nfa.nfa);
-        panic!("{dfa:?}");
+        panic!(
+            "Stats: {} states, {} bytes vs {} states {} bytes for the nfa",
+            dfa.states.len(),
+            dfa.estimated_size(),
+            states,
+            est_sz
+        );
     }
 }
