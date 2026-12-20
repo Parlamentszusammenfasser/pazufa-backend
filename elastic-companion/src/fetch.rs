@@ -118,7 +118,7 @@ pub async fn sync_sitzung(
     db_pool: Arc<PgPool>,
 ) -> Result<()> {
     if let Some(ref index_name) = config.index_sitzungen {
-        tracing::info!("Indexing Vorgang Objects");
+        tracing::info!("Indexing Sitzung Objects");
         let (tx, rx) = tokio::sync::mpsc::channel(CHANNEL_BUFFER_SIZE);
         // vorgang fetch join handle
         let vfetchjh = tokio::spawn(fetch_loop(
