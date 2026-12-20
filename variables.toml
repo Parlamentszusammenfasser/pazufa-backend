@@ -22,8 +22,12 @@ runtime-image-digest = "sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845
 
 [resources]
 trackfile="https://codeberg.org/PaZuFa/parlamentszusammenfasser/raw/tag/v0.2.9+v0.1.4/tracks.toml"
+
 cached-swagger-ui="https://drive.usercontent.google.com/download?id=1GHIMYle518Qy8aB-AuqasCUYSKN_XRpw&export=download"
+cached-swagger-ui-checksum="481244d0812097b11fbaeef79f71d942b171617f9c9f9514e63acbe13e71ccdc"
+
 testing-database-state="https://drive.usercontent.google.com/download?id=17lXDQ3A9jHdQbwxm73A0RP-t62SB7gpk&export=download&confirm=t&uuid=ae4de399-6414-4978-80bf-1d2dc144cd4c"
+testing-database-state-checksum="afb865b27063d29877e9bf19a705d63b5dfe83a085f9e2f1d562ad3b4d82c0ea"
 
 # which artifacts are produced in deployment?
 [artifacts]

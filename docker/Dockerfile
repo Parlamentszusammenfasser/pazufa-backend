@@ -13,10 +13,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 ARG SWAGGER_UI="https://drive.usercontent.google.com/download?id=1GHIMYle518Qy8aB-AuqasCUYSKN_XRpw&export=download"
+ARG SWAGGER_UI_CKSUM="481244d0812097b11fbaeef79f71d942b171617f9c9f9514e63acbe13e71ccdc"
 # is downloaded through the image builder with ADD below, utoipa skips download
 # if this is locally available
 ENV SWAGGER_UI_DOWNLOAD_URL=file:///app/swagger-ui.zip
-ADD --chmod=0644 ${SWAGGER_UI} /app/swagger-ui.zip
+ADD --chmod=0644 --checksum="sha256:${SWAGGER_UI_CKSUM}" ${SWAGGER_UI} /app/swagger-ui.zip
 
 # SOURCES: the build context subset both `spec` and `builder` compile
 FROM scratch AS sources

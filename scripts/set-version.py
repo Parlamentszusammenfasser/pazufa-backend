@@ -47,7 +47,10 @@ for name, digest in [
 
 trackfile = file["resources"]["trackfile"]
 swagger_ui_download_url = file["resources"]["cached-swagger-ui"]
+swagger_ui_cksum = file["resources"]["cached-swagger-ui-checksum"]
+
 database_state_url = file["resources"]["testing-database-state"]
+database_state_url_cksum = file["resources"]["testing-database-state-checksum"]
 
 rel_artifacts = " ".join(sorted(file["artifacts"]["bin-deploy"]))
 
@@ -88,6 +91,11 @@ replace(
     ".woodpecker/deploy.yml",
     r"  - &version \"\d+\.\d+\.\d+\"",
     f'  - &version "{version}"',
+)
+replace(
+    "./scripts/copybash.sh",
+    r"IMAGE=\"pazufa/release-binaries:.*\"",
+    f'IMAGE="pazufa/release-binaries:{version}"',
 )
 
 # ec version
@@ -130,7 +138,7 @@ replace(
 )
 
 
-# swagger_ui download url
+# swagger_ui download url / checksum
 replace(
     ".woodpecker/testing.yml",
     r"  - &swagger_ui_download_url \"https://.*",
@@ -147,11 +155,22 @@ replace(
     f'  - &swagger_ui_download_url "{swagger_ui_download_url}"',
 )
 
+replace(
+    "docker/Dockerfile",
+    r"ARG SWAGGER_UI_CKSUM=\".*\"",
+    f'ARG SWAGGER_UI_CKSUM="{swagger_ui_cksum}"',
+)
+
 # legacy db state
 replace(
     "docker/woodpecker.Dockerfile",
     r"ARG DATABASE_STATE_URL=\"https://.*\"",
     f'ARG DATABASE_STATE_URL="{database_state_url}"',
+)
+replace(
+    "docker/woodpecker.Dockerfile",
+    r"ARG DATABASE_STATE_URL_CKSUM=\".*\"",
+    f'ARG DATABASE_STATE_URL_CKSUM="{database_state_url_cksum}"',
 )
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-IMAGE="pazufa/release-binaries:0.3.6"
+IMAGE="pazufa/release-binaries:0.3.7"
 ARTIFACTS=("elastic-companion" "pazufa-backend" "prefixmatch" "validate-vorgang")
 PLATFORMS=("amd64" "arm64")
 
@@ -27,5 +27,7 @@ for PLATFORM in "${PLATFORMS[@]}"; do
     docker rm "$CONTAINER" >/dev/null
     trap - EXIT
 done
+
+sha256sum * > checksums.sha256
 
 echo "All artifacts successfully extracted."
