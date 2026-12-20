@@ -1,0 +1,19 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  queue_batch:
+
+exporters:
+  otlphttp/prometheus:
+    endpoint: http://pazufa-prometheus:9090/api/v1/otlp
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [queue_batch]
+      exporters: [otlphttp/prometheus]

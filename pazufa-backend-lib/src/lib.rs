@@ -130,6 +130,23 @@ pub struct Configuration {
         help = "Generates a Key that conforms to pazufa's format, then exits with success"
     )]
     pub generate_key: bool,
+
+    #[cfg(feature = "telemetry")]
+    #[arg(
+        long,
+        env = "PAZUFA_METRICS_SEND_INTERVAL",
+        help = "Interval in which metrics are sent via OTLP(seconds)",
+        default_value = "15"
+    )]
+    pub metrics_send_interval: u64,
+
+    #[cfg(feature = "telemetry")]
+    #[arg(
+        long,
+        env = "PAZUFA_OTEL_EXPORTER_OTLP_ENDPOINT",
+        help = "Endpoint to which metrics are sent over OTLP tonic. You probably want a otel-collector here to split the different streams to their respective handler."
+    )]
+    pub otel_endpoint: Option<String>,
 }
 impl Configuration {
     pub const PUBLIC_URL_DEFAULT: &str = "http://localhost:80";
