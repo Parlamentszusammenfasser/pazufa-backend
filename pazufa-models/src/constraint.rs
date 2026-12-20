@@ -379,11 +379,11 @@ mod test {
     use super::*;
 
     fn samples<R: Rule>(n: u64) -> Vec<R::Value> {
-        use rand::{Rng, SeedableRng, rngs::StdRng};
+        use rand::{Rng, SeedableRng, rngs::SmallRng};
         (0..n)
             .map(|seed| {
                 let mut data = vec![0u8; 256];
-                StdRng::seed_from_u64(seed).fill_bytes(&mut data);
+                SmallRng::seed_from_u64(seed).fill_bytes(&mut data);
                 arb::<R>(&mut Unstructured::new(&data)).expect("generator violates its own rule")
             })
             .collect()
@@ -408,9 +408,9 @@ mod test {
     }
 
     fn random_bytes(seed: u64) -> Vec<u8> {
-        use rand::{Rng, SeedableRng, rngs::StdRng};
+        use rand::{Rng, SeedableRng, rngs::SmallRng};
         let mut data = vec![0u8; 512];
-        StdRng::seed_from_u64(seed).fill_bytes(&mut data);
+        SmallRng::seed_from_u64(seed).fill_bytes(&mut data);
         data
     }
 

@@ -547,7 +547,10 @@ mod sitzung_test {
     async fn test_session_modify_update() {
         let scenario = TestSetup::new("test_session_modify_update").await;
         let server = &scenario.server;
-        let sitzung: models::Sitzung = random::seeded(123);
+        let sitzung: models::Sitzung = models::Sitzung {
+            api_id: Some(random::seeded(123)),
+            ..random::seeded(126)
+        };
 
         tracing::debug!("Session: {sitzung:?}");
         // Test case: Input non-existing session
@@ -595,8 +598,6 @@ mod sitzung_test {
         .await
         .expect("Failed to update session with new data");
         assert!(matches!(response, PutResponse::Success));
-
-        tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
     }
 
     #[tokio::test]

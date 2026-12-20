@@ -5,10 +5,10 @@ use crate::{
 
 pub(crate) mod random {
     use arbitrary::{Arbitrary, Unstructured};
-    use rand::rngs::StdRng;
+    use rand::rngs::SmallRng;
     use rand::{Rng, SeedableRng};
 
-    pub(crate) fn with_rng<T>(rng: &mut StdRng) -> T
+    pub(crate) fn with_rng<T>(rng: &mut SmallRng) -> T
     where
         for<'a> T: Arbitrary<'a>,
     {
@@ -27,7 +27,7 @@ pub(crate) mod random {
     where
         for<'a> T: Arbitrary<'a>,
     {
-        let mut rng = StdRng::seed_from_u64(seed);
+        let mut rng = SmallRng::seed_from_u64(seed);
         with_rng(&mut rng)
     }
 }

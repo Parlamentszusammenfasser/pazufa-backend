@@ -132,7 +132,7 @@ pub(crate) mod generate {
         use pazufa_models::tracks::Tracks;
         use rand::Rng;
         use rand::SeedableRng;
-        use rand::rngs::StdRng;
+        use rand::rngs::SmallRng;
         #[cfg(feature = "track-validation")]
         /// Random Vorgang of type `t` whose stations follow `stypes` (in track notation).
         /// All stations share one Gremium, in a parliament whose track for `t` accepts `stypes`,
@@ -158,7 +158,7 @@ pub(crate) mod generate {
                 "no parliament has a track for {t} that accepts the stations {stypes:?}"
             );
 
-            let mut rng = StdRng::seed_from_u64(seed);
+            let mut rng = SmallRng::seed_from_u64(seed);
             let pick: usize = with_rng(&mut rng);
             let gr = models::Gremium {
                 parlament: parls[pick % parls.len()],
@@ -197,7 +197,7 @@ pub(crate) mod generate {
             }
         }
 
-        pub(crate) fn with_rng<T>(rng: &mut StdRng) -> T
+        pub(crate) fn with_rng<T>(rng: &mut SmallRng) -> T
         where
             for<'a> T: Arbitrary<'a>,
         {
@@ -216,7 +216,7 @@ pub(crate) mod generate {
         where
             for<'a> T: Arbitrary<'a>,
         {
-            let mut rng = StdRng::seed_from_u64(seed);
+            let mut rng = SmallRng::seed_from_u64(seed);
             with_rng(&mut rng)
         }
     }

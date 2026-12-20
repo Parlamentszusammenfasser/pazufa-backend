@@ -317,7 +317,6 @@ mod test_endpoints {
         .await
         .expect("Failed to get valid server respone when trying to push new Vorgang.");
 
-        tokio::time::sleep(tokio::time::Duration::from_secs(10)).await;
         // Test cases for vorgang_get_by_id:
         // 1. Get existing procedure
         {
@@ -437,7 +436,6 @@ mod test_endpoints {
         )
         .await
         .expect("Failed to get valid server respone when trying to push new Vorgang.");
-        tokio::time::sleep(tokio::time::Duration::from_secs(10)).await;
 
         // 2. Get procedures with invalid parameters
         {

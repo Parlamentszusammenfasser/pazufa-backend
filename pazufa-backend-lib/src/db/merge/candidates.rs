@@ -329,7 +329,7 @@ mod candid_test {
     use crate::utils::testing::{TestSetup, generate};
     use chrono::DateTime;
     use pazufa_models::{self, params};
-    use rand::{SeedableRng, rngs::StdRng};
+    use rand::{SeedableRng, rngs::SmallRng};
     use tracing_test::traced_test;
 
     #[tokio::test]
@@ -413,7 +413,7 @@ mod candid_test {
                 .expect("Failed to find non-existent merge candidate.");
         assert!(matches!(candidate, MatchState::NoMatch));
 
-        let mut rng = StdRng::seed_from_u64(0);
+        let mut rng = SmallRng::seed_from_u64(0);
         let double_vg = models::Vorgang {
             api_id: Uuid::nil(), // different UUID, but same other criteria
             stationen: vgs[0]
