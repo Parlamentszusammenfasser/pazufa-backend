@@ -3,10 +3,12 @@
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
 use anyhow::{Context, Result, bail};
+use axum::middleware;
 use axum::{extract::DefaultBodyLimit, http::Method, routing::get};
 use clap::Parser;
 use pazufa_backend_lib::Configuration;
 use pazufa_backend_lib::api::PazufaServer;
+use pazufa_backend_lib::utils::telemetry::{HttpMetrics, init_telemetry, record_http_metrics};
 use pazufa_backend_lib::utils::{shutdown_signal, tracing::Logging};
 use pazufa_models::auth::{APIKey, Argon2KeyGenerator, generate_salt};
 use sqlx::{PgTransaction, SqlSafeStr};
@@ -275,6 +277,7 @@ fn initialize_router(state: &Arc<PazufaServer>) -> axum::Router {
             "Unexpected error. GovernorConfig did not build correctly, even though config seems valid."
         )
     };
+    let http_metrics_state = HttpMetrics::new();
     let rate_limiter = GovernorLayer::new(rl_config);
     let body_size_limit = 1024 * 1024 * 512; // 512 MB
     let request_size_limit = limit::RequestBodyLimitLayer::new(body_size_limit);
@@ -310,6 +313,10 @@ fn initialize_router(state: &Arc<PazufaServer>) -> axum::Router {
         .layer(compression_layer)
         .layer(etag::ConditionalLayer)
         .layer(decompression_layer)
+        .layer(middleware::from_fn_with_state(
+            http_metrics_state,
+            record_http_metrics,
+        ))
 }
 
 /// All documented API routes along with the specification that is served for them
@@ -420,6 +427,10 @@ async fn main() -> Result<()> {
     tx.commit().await?;
     tracing::debug!("Master Key initialized");
 
+    let telemetry_guard = init_telemetry(&config);
+    if telemetry_guard.is_err() {
+        tracing::warn!("telemetry endpoint is not configured");
+    }
     let state = Arc::new(PazufaServer::new(sqlx_db, config, logging));
     tracing::debug!("Server State Constructed");
 
@@ -436,5 +447,6 @@ async fn main() -> Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
+    drop(telemetry_guard); // needs to be dropped AFTER the server has shut down. this line is only to ensure that won't be dropped accidentally beforehand
     Ok(())
 }
