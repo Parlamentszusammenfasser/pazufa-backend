@@ -10,6 +10,7 @@ use fetch::{sync_dokument, sync_sitzung, sync_vorgang};
 use std::sync::Arc;
 
 mod fetch;
+mod normalize;
 
 const MAX_HALVED: i64 = (u32::MAX / 2) as i64;
 

@@ -734,6 +734,7 @@ dependencies = [
  "elasticsearch",
  "pazufa-backend-lib",
  "serde",
+ "serde_json",
  "sqlx",
  "tokio",
  "tracing",

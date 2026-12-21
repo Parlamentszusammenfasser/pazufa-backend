@@ -1,4 +1,5 @@
 use crate::Config;
+use crate::normalize::es_document;
 use anyhow::Result;
 use elasticsearch::http::response::Response;
 use elasticsearch::{BulkOperation, BulkOperations, BulkParts, Elasticsearch};
@@ -45,18 +46,48 @@ async fn send_batches<B: Serialize, T: Into<BulkOperation<B>>>(
         for op in ops {
             bulk_operations.push(op)?;
         }
-        if let Err(e) = es_client
+        let response = match es_client
             .bulk(bulk_parts.clone())
             .body(vec![bulk_operations])
             .send()
             .await
             .and_then(Response::error_for_status_code)
         {
-            warn!("Failed to send to elasticsearch: {e}");
-            return Err(e.into());
-        }
+            Ok(response) => response,
+            Err(e) => {
+                warn!("Failed to send to elasticsearch: {e}");
+                return Err(e.into());
+            }
+        };
+        log_rejected_items(&index_name, &response.json().await?);
     }
     Ok(())
+}
+
+/// A bulk request answers 200 even when single operations fail; those only
+/// show up per item in the body. They are logged, not raised: one bad
+/// document must not stop the sync of the others.
+fn log_rejected_items(index_name: &str, body: &serde_json::Value) {
+    if body["errors"] != true {
+        return;
+    }
+    let items = body["items"].as_array().map_or(&[][..], Vec::as_slice);
+    for item in items
+        .iter()
+        .filter_map(|item| item.as_object()?.values().next())
+    {
+        let Some(error) = item.get("error") else {
+            continue;
+        };
+        let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
+        warn!(
+            "Elasticsearch rejected {} in {index_name} ({}): {}: {}",
+            text(&item["_id"]),
+            item["status"],
+            text(&error["type"]),
+            text(&error["reason"])
+        );
+    }
 }
 
 pub async fn sync_vorgang(
@@ -84,13 +115,15 @@ pub async fn sync_vorgang(
                     ta,
                 )
                 .await?;
-                Ok(vector
+                vector
                     .into_iter()
                     .map(|vorgang| {
                         let api_id = vorgang.api_id;
-                        BulkOperation::index(vorgang).id(api_id).into()
+                        Ok(BulkOperation::index(es_document(&vorgang)?)
+                            .id(api_id)
+                            .into())
                     })
-                    .collect())
+                    .collect()
             },
         ));
         let vdelh = tokio::spawn(fetch_loop(
@@ -143,13 +176,16 @@ pub async fn sync_sitzung(
                     ta,
                 )
                 .await?;
-                Ok(vector
+                vector
                     .into_iter()
                     .filter_map(|sitzung| {
                         let api_id = sitzung.api_id?;
-                        Some(BulkOperation::index(sitzung).id(api_id).into())
+                        Some(
+                            es_document(&sitzung)
+                                .map(|doc| BulkOperation::index(doc).id(api_id).into()),
+                        )
                     })
-                    .collect())
+                    .collect()
             },
         ));
         let vdelh = tokio::spawn(fetch_loop(
@@ -201,13 +237,16 @@ pub async fn sync_dokument(
                     ta,
                 )
                 .await?;
-                Ok(vector
+                vector
                     .into_iter()
                     .filter_map(|dokument| {
                         let api_id = dokument.api_id?;
-                        Some(BulkOperation::index(dokument).id(api_id).into())
+                        Some(
+                            es_document(&dokument)
+                                .map(|doc| BulkOperation::index(doc).id(api_id).into()),
+                        )
                     })
-                    .collect())
+                    .collect()
             },
         ));
         let vdelh = tokio::spawn(fetch_loop(
