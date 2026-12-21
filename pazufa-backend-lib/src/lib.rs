@@ -143,10 +143,17 @@ pub struct Configuration {
     #[cfg(feature = "telemetry")]
     #[arg(
         long,
-        env = "PAZUFA_OTEL_EXPORTER_OTLP_ENDPOINT",
+        env = "PAZUFA_METRICS_OTEL_EXPORTER_OTLP_ENDPOINT",
         help = "Endpoint to which metrics are sent over OTLP tonic. You probably want a otel-collector here to split the different streams to their respective handler."
     )]
-    pub otel_endpoint: Option<String>,
+    pub metrics_otel_endpoint: Option<String>,
+    #[cfg(feature = "telemetry")]
+    #[arg(
+        long,
+        env = "PAZUFA_LOGS_OTEL_EXPORTER_OTLP_ENDPOINT",
+        help = "Endpoint to which logs are sent over OTLP tonic. You probably want a otel-collector here to split the different streams to their respective handler."
+    )]
+    pub logs_otel_endpoint: Option<String>,
 }
 impl Configuration {
     pub const PUBLIC_URL_DEFAULT: &str = "http://localhost:80";

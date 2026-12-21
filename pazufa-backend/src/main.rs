@@ -8,7 +8,7 @@ use axum::{extract::DefaultBodyLimit, http::Method, routing::get};
 use clap::Parser;
 use pazufa_backend_lib::Configuration;
 use pazufa_backend_lib::api::PazufaServer;
-use pazufa_backend_lib::utils::telemetry::{HttpMetrics, init_telemetry, record_http_metrics};
+use pazufa_backend_lib::utils::telemetry::{HttpMetrics, TelemetryGuard, record_http_metrics};
 use pazufa_backend_lib::utils::{shutdown_signal, tracing::Logging};
 use pazufa_models::auth::{APIKey, Argon2KeyGenerator, generate_salt};
 use sqlx::{PgTransaction, SqlSafeStr};
@@ -338,7 +338,7 @@ fn api_routes() -> (axum::Router<Arc<PazufaServer>>, utoipa::openapi::OpenApi) {
     (router, api)
 }
 
-fn initialize_logging(config: &Configuration) -> Logging {
+fn initialize_logging(config: &Configuration, telemetry_guard: &TelemetryGuard) -> Logging {
     let logging = Logging::new(
         config.error_log_path.clone().into(),
         config.object_log_path.as_ref().map(Into::into),
@@ -351,6 +351,7 @@ fn initialize_logging(config: &Configuration) -> Logging {
                 .unwrap_or_else(|_| "RUST_LOG=info".into()),
         )
         .with(tracing_subscriber::fmt::layer())
+        .with(telemetry_guard.logging_layer_bridge())
         .init();
     logging
 }
@@ -387,7 +388,9 @@ async fn main() -> Result<()> {
     let config = Configuration::parse();
     early_exits(&config);
 
-    let logging = initialize_logging(&config);
+    let telemetry_guard = TelemetryGuard::new(&config)?;
+
+    let logging = initialize_logging(&config, &telemetry_guard);
     tracing::debug!("Logging initialized");
     tracing::debug!("Configuration: {:?}", &config);
 
@@ -405,10 +408,12 @@ async fn main() -> Result<()> {
     );
 
     let Some(ka_key) = &config.keyadder_key else {
-        eprintln!(
+        tracing::error!(
             "Unable to start service without a master key. Please provide one via `--keyadder-key` or via PAZUFA_KEYADDER_KEY"
         );
-        exit(1);
+        return anyhow::Result::Err(anyhow::Error::msg(
+            "Unable to start service without a master key. Please provide one via `--keyadder-key` or via PAZUFA_KEYADDER_KEY",
+        ));
     };
 
     tracing::info!("Starting the Initialisation...");
@@ -427,10 +432,6 @@ async fn main() -> Result<()> {
     tx.commit().await?;
     tracing::debug!("Master Key initialized");
 
-    let telemetry_guard = init_telemetry(&config);
-    if telemetry_guard.is_err() {
-        tracing::warn!("telemetry endpoint is not configured");
-    }
     let state = Arc::new(PazufaServer::new(sqlx_db, config, logging));
     tracing::debug!("Server State Constructed");
 

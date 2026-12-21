@@ -145,34 +145,28 @@ services:
       REINDEX_SECONDS: 60
       RUST_LOG: "warn,elastic_companion=info"                                         # optional
 
-  pazufa-otel-collector:
-    image: otel/opentelemetry-collector-contrib:latest
-    command: ["--config=/etc/otelcol-contrib/config.yml"]
-    volumes:
-      - ./metrics/otel-collector-config.yml:/etc/otelcol-contrib/config.yml:ro
-    ports:
-      - "4317:4317" # grpc
-      - "4318:4318" # http
-      - "13133:13133" # health check
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- https://127.0.0.1:13133 >/dev/null 2>&1 || exit 1"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    depends_on:
-      - pazufa-prometheus
-    restart: unless-stopped
-    networks:
-      - pazufa-network
-
   pazufa-prometheus:
     image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--web.enable-otlp-receiver"
     volumes:
       - ./metrics/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     restart: unless-stopped
+    networks:
+      - pazufa-network
+
+  pazufa-loki:
+    image: grafana/loki:latest
+    command:
+      - "--config.file=/etc/loki/local-config.yml"
+    ports:
+      - "3100:3100"
+    restart: unless-stopped
+    volumes:
+      - ./metrics/loki-config.yml:/etc/loki/local-config.yml:ro
     networks:
       - pazufa-network
       
@@ -184,7 +178,8 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
     depends_on:
-      - pazufa-otel-collector
+      - pazufa-prometheus
+      - pazufa-loki
     restart: unless-stopped
     volumes:
       - grafana-data:/var/lib/grafana
@@ -215,7 +210,8 @@ services:
       PAZUFA_PORT: "8080"
       PAZUFA_KEYADDER_KEY: "pazufa-ABRAKADABRAHEXEN-DRACHENSCHUPPENHAARFAERBEMITTELVERORDNUNGSBLATTFASERSTRUKTURWASSERMINDESTAUFNAHMESTEMPELGESETZ1A6a3671b9"             # required
       PAZUFA_RO_DBPASS: "pazufa-ro-pass"
-      PAZUFA_OTEL_EXPORTER_OTLP_ENDPOINT: "http://pazufa-otel-collector:4317"
+      PAZUFA_METRICS_OTEL_EXPORTER_OTLP_ENDPOINT: "http://pazufa-prometheus:9090/api/v1/otlp"
+      PAZUFA_LOGS_OTEL_EXPORTER_OTLP_ENDPOINT: "http://pazufa-loki:3100/otlp/v1/logs"
       #PUBLIC_URL: "http://localhost:8080"
 
 networks:

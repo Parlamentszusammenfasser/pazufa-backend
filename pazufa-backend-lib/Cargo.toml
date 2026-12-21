@@ -22,9 +22,10 @@ clap = { version = "4.5", features = ["derive", "env", "cargo"] }
 
 dotenvy = "0.15"
 opentelemetry = "0.33.1"
+opentelemetry-appender-tracing = "0.33.1"
 opentelemetry-otlp = { version = "0.33.1", features = [
-    "grpc-tonic",
     "metrics",
+    "logs",
 ] }
 opentelemetry_sdk = "0.33.1"
 pazufa-models = { path = "../pazufa-models" }
