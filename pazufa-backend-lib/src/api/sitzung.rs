@@ -1,14 +1,12 @@
+use crate::api::ListingGetResponse;
 use crate::api::{GetSingleResponse, PutResponse, auth::Claims};
 use crate::db::retrieve::sitzung_dbid;
 use crate::db::{delete, insert, retrieve};
 use crate::error::PazufaError;
 use crate::{PazufaServer, Result};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Json, Response};
 use pazufa_models::params::XScraperId;
 use pazufa_models::{self as models, APIScope, RoundTimestamp, params};
 use tracing::{debug, instrument};
-use utoipa::IntoResponses;
 use uuid::Uuid;
 
 // helper that converts the documents in a sitzung into just their uuids instead of full objects
@@ -36,67 +34,6 @@ fn st_to_uuiddoks(st: &models::Sitzung) -> models::Sitzung {
     }
 
     st
-}
-
-/// Is the response to any of the sitzung GET endpoints that return a listing of some kind
-/// more specifically: `s_get`, `kal_date_get`, `kal_get`
-#[derive(Debug, IntoResponses, PartialEq)]
-pub enum SitzungListingResponse {
-    #[response(
-        status = 200,
-        content_type = "application/json",
-        description = "Successful Response"
-    )]
-    Success {
-        body: Vec<models::Sitzung>,
-        x_page: u32,
-        x_per_page: u32,
-        x_total_count: u32,
-        x_total_pages: u32,
-        link: String,
-    },
-    #[response(status = 204, description = "No Content")]
-    NoContent,
-    #[response(status = 304, description = "Ressource was not modified")]
-    NotMod,
-    #[response(status = 416, description = "Requested page is out of range")]
-    RangeNotSat,
-    #[response(status = 400, description = "Malformed Request")]
-    BadReq,
-    #[response(status = 500, description = "Internal Server Error")]
-    Error(String),
-}
-
-impl IntoResponse for SitzungListingResponse {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Error(s) => (StatusCode::INTERNAL_SERVER_ERROR, s).into_response(),
-            Self::BadReq => StatusCode::BAD_REQUEST.into_response(),
-            Self::RangeNotSat => StatusCode::RANGE_NOT_SATISFIABLE.into_response(),
-            Self::NotMod => StatusCode::NOT_MODIFIED.into_response(),
-            Self::NoContent => StatusCode::NO_CONTENT.into_response(),
-            Self::Success {
-                body,
-                x_page,
-                x_per_page,
-                x_total_count,
-                x_total_pages,
-                link,
-            } => {
-                let mut hm = HeaderMap::new();
-                let Ok(link) = HeaderValue::from_str(&link) else {
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                };
-                hm.insert("link", link);
-                hm.insert("x-per-page", x_per_page.into());
-                hm.insert("x-page", x_page.into());
-                hm.insert("x-total-pages", x_total_pages.into());
-                hm.insert("x-total-count", x_total_count.into());
-
-                (StatusCode::OK, hm, Json(body)).into_response()
-            }
-        }
-    }
 }
 
 /// Inserts a day's worth of sessions into the database.
@@ -267,32 +204,29 @@ pub async fn s_get_by_id(
 /// Retrieves Sessions from the database and does basic HTTP-Returncode Checks
 /// # Errors
 /// Can fail due to:
-pub async fn get_sitzung_by_parameter(
+pub async fn get_sitzung_by_parameter<SType: ToString>(
     params: retrieve::SitzungFilterParameters,
     page: Option<u32>,
     per_page: Option<u32>,
     expand: bool,
-    link_prefix: &str,
+    link_prefix: SType,
     tx: &mut sqlx::PgTransaction<'_>,
-) -> Result<SitzungListingResponse> {
+) -> Result<ListingGetResponse<models::Sitzung, SType>> {
     let result = retrieve::sitzung_by_parameter(&params, page, per_page, expand, tx).await?;
     let prp = result.0;
     if result.1.is_empty() && params.if_mod_since.is_none() {
         debug!("No Content found matching the date criteria");
-        Ok(SitzungListingResponse::NoContent)
+        Ok(ListingGetResponse::NoContent)
     } else if let Some(ims) = params.if_mod_since
         && result.1.is_empty()
     {
         debug!("No Content found that was modified since {}", ims);
-        Ok(SitzungListingResponse::NotMod)
+        Ok(ListingGetResponse::NotMod)
     } else {
-        Ok(SitzungListingResponse::Success {
+        Ok(ListingGetResponse::Success {
             body: result.1,
-            x_total_count: prp.x_total_count as u32,
-            x_total_pages: prp.x_total_pages as u32,
-            x_page: prp.x_page as u32,
-            x_per_page: prp.x_per_page as u32,
-            link: prp.generate_link_header(link_prefix),
+            prp,
+            path_prefix: link_prefix,
         })
     }
 }
@@ -363,7 +297,7 @@ mod sitzung_test {
         )
         .await
         .expect("Failed to get calendar entries");
-        assert_eq!(response, super::SitzungListingResponse::NoContent);
+        assert_eq!(response, super::ListingGetResponse::NoContent);
         scenario.teardown().await;
     }
     #[tokio::test]
@@ -450,7 +384,7 @@ mod sitzung_test {
         .await
         .unwrap();
         assert!(
-            matches!(response, super::SitzungListingResponse::Success { body, .. } if body.len() == 1)
+            matches!(response, super::ListingGetResponse::Success { body, .. } if body.len() == 1)
         );
         scenario.teardown().await;
     }

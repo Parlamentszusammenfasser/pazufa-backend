@@ -211,7 +211,12 @@ impl<T: ToSchema + Sized + Sync + Send + Serialize + Debug + PartialEq> IntoResp
             .response(
                 "500",
                 ResponseBuilder::new()
-                    .content("text/plain", ContentBuilder::new().schema(Some("")).build())
+                    .content(
+                        "text/plain",
+                        ContentBuilder::new()
+                            .schema(Some(Schema::Array(openapi::Array::new(T::schema()))))
+                            .build(),
+                    )
                     .description("Error"),
             )
             .response("204", ResponseBuilder::new().description("No Content"))
@@ -254,20 +259,25 @@ impl<T: ToSchema + Sized + Sync + Send + Serialize + Debug + PartialEq> IntoResp
 }
 
 #[derive(Debug, PartialEq)]
-pub enum ListingGetResponse<T: ToSchema + Sized + Sync + Send + Serialize + PartialEq + Debug> {
+pub enum ListingGetResponse<
+    T: ToSchema + Sized + Sync + Send + Serialize + PartialEq + Debug,
+    StrType: ToString = &'static str,
+> {
     Error(String),
     Success {
         body: Vec<T>,
         prp: PaginationResponsePart,
-        path_prefix: &'static str,
+        path_prefix: StrType,
     },
     NoContent,
     NotMod,
     BadReq,
 }
 
-impl<T: ToSchema + Sized + Sync + Send + Serialize + PartialEq + Debug> IntoResponses
-    for ListingGetResponse<T>
+impl<T, StrType> IntoResponses for ListingGetResponse<T, StrType>
+where
+    T: ToSchema + Sized + Sync + Send + Serialize + PartialEq + Debug,
+    StrType: ToString,
 {
     fn responses() -> BTreeMap<String, openapi::RefOr<openapi::response::Response>> {
         use models::headers as hdr;
@@ -326,8 +336,10 @@ impl<T: ToSchema + Sized + Sync + Send + Serialize + PartialEq + Debug> IntoResp
             .into()
     }
 }
-impl<T: ToSchema + Sized + Sync + Send + Serialize + PartialEq + Debug> IntoResponse
-    for ListingGetResponse<T>
+impl<T, SType> IntoResponse for ListingGetResponse<T, SType>
+where
+    T: ToSchema + Sized + Sync + Send + Serialize + PartialEq + Debug,
+    SType: AsRef<str> + Display,
 {
     fn into_response(self) -> Response {
         match self {
@@ -341,7 +353,9 @@ impl<T: ToSchema + Sized + Sync + Send + Serialize + PartialEq + Debug> IntoResp
                 path_prefix,
             } => {
                 let mut hm = HeaderMap::new();
-                let Ok(link) = HeaderValue::from_str(&prp.generate_link_header(path_prefix)) else {
+                let Ok(link) =
+                    HeaderValue::from_str(&prp.generate_link_header(path_prefix.as_ref()))
+                else {
                     return StatusCode::INTERNAL_SERVER_ERROR.into_response();
                 };
                 hm.insert("link", link);

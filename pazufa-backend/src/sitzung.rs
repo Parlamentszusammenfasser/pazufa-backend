@@ -4,11 +4,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderName};
 use axum::response::Json;
 use pazufa_backend_lib::api::auth::Claims;
-use pazufa_backend_lib::api::sitzung::{
-    self as libsitz, SitzungListingResponse, get_sitzung_by_parameter,
-};
+use pazufa_backend_lib::api::sitzung::{self as libsitz, get_sitzung_by_parameter};
 use pazufa_backend_lib::api::{
-    DeleteResponse, GetSingleResponse, PutResponse, find_applicable_date_range,
+    DeleteResponse, GetSingleResponse, ListingGetResponse, PutResponse, find_applicable_date_range,
 };
 use pazufa_backend_lib::db::retrieve;
 use pazufa_models::{self as models, APIScope, params};
@@ -125,29 +123,33 @@ async fn sid_put(
         params::IfModSince,
         params::ExpandQueryParam,
     ),
-    responses(SitzungListingResponse)
+    responses(ListingGetResponse<models::Sitzung>)
 )]
 async fn s_get(
     headers: HeaderMap,
     Query(query_params): Query<params::SGetQueryParams>,
     Query(expand): Query<params::ExpandQueryParam>,
     State(api_impl): State<Arc<PazufaServer>>,
-) -> SitzungListingResponse {
+) -> ListingGetResponse<models::Sitzung> {
     async fn inner(
         server: &PazufaServer,
         header_params: &params::IfModSince,
         query_params: &params::SGetQueryParams,
         expand: bool,
-    ) -> anyhow::Result<SitzungListingResponse> {
-        #[rustfmt::skip]
-        let Some(range) = find_applicable_date_range(None, None, None, 
-            query_params.since, query_params.until, None,
+    ) -> anyhow::Result<ListingGetResponse<models::Sitzung>> {
+        let Some(range) = find_applicable_date_range(
+            None,
+            None,
+            None,
+            query_params.since,
+            query_params.until,
+            None,
         ) else {
             debug!(
                 "Parameters were chosen such that the request is unsatisfiable: {:?}, ims={:?}",
                 query_params, header_params.if_modified_since
             );
-            return Ok(SitzungListingResponse::BadReq);
+            return Ok(ListingGetResponse::BadReq);
         };
         let params = retrieve::SitzungFilterParameters {
             ord: query_params.order,
@@ -177,7 +179,7 @@ async fn s_get(
         Ok(thing) => thing,
         Err(e) => {
             debug!("{e}");
-            return SitzungListingResponse::BadReq;
+            return ListingGetResponse::BadReq;
         }
     };
 
@@ -190,7 +192,7 @@ async fn s_get(
     .await
     .unwrap_or_else(|e| {
         warn!("{e}");
-        SitzungListingResponse::Error(e.to_string())
+        ListingGetResponse::Error(e.to_string())
     })
 }
 

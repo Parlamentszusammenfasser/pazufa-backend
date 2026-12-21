@@ -4,10 +4,8 @@ use axum::http::{HeaderMap, HeaderName};
 use axum::response::Json;
 use chrono::Datelike;
 use pazufa_backend_lib::api::auth::Claims;
-use pazufa_backend_lib::api::sitzung::{
-    self as libsitz, SitzungListingResponse, get_sitzung_by_parameter,
-};
-use pazufa_backend_lib::api::{PutResponse, find_applicable_date_range};
+use pazufa_backend_lib::api::sitzung::{self as libsitz, get_sitzung_by_parameter};
+use pazufa_backend_lib::api::{ListingGetResponse, PutResponse, find_applicable_date_range};
 use pazufa_backend_lib::db::retrieve::SitzungFilterParameters;
 use pazufa_models::params::{self, HeaderParams, ListOrder, XScraperId};
 use pazufa_models::{self as models, APIScope};
@@ -77,7 +75,7 @@ async fn kal_date_put(
         params::IfModSince,
         params::ExpandQueryParam,
     ),
-    responses(SitzungListingResponse)
+    responses(ListingGetResponse<models::Sitzung>)
 )]
 #[instrument(skip_all, fields(date=%path_params.datum))]
 async fn kal_date_get(
@@ -86,7 +84,7 @@ async fn kal_date_get(
     Query(query_params): Query<params::KalDateGetQueryParams>,
     Query(expand): Query<params::ExpandQueryParam>,
     State(api_impl): State<Arc<PazufaServer>>,
-) -> SitzungListingResponse {
+) -> ListingGetResponse<models::Sitzung, String> {
     async fn inner(
         server: &PazufaServer,
         ims: &params::IfModSince,
@@ -94,7 +92,7 @@ async fn kal_date_get(
         parlament: models::Parlament,
         query_params: &params::KalDateGetQueryParams,
         expand: bool,
-    ) -> anyhow::Result<SitzungListingResponse> {
+    ) -> anyhow::Result<ListingGetResponse<models::Sitzung, String>> {
         let Some(dr) = find_applicable_date_range(
             Some(datum.year()),
             Some(datum.month()),
@@ -104,7 +102,7 @@ async fn kal_date_get(
             None,
         ) else {
             debug!("Date Range too narrow or invalid");
-            return Ok(SitzungListingResponse::NoContent);
+            return Ok(ListingGetResponse::NoContent);
         };
 
         let params = SitzungFilterParameters {
@@ -118,22 +116,23 @@ async fn kal_date_get(
             ord: ListOrder::default(),
         };
         let mut tx = server.sqlx_db.begin().await?;
-        Ok(get_sitzung_by_parameter(
+        let result = get_sitzung_by_parameter(
             params,
             query_params.page,
             query_params.per_page,
             expand,
-            &format!("/api/v2/kalender/{parlament}/{datum}"),
+            format!("/api/v2/kalender/{parlament}/{datum}"),
             &mut tx,
         )
-        .await?)
+        .await?;
+        Ok(result)
     }
     // Header parameters
     let Ok(ims) =
         params::IfModSince::try_from(headers.get(HeaderName::from_static("if-modified-since")))
     else {
         debug!("If-mod-since header was malformed");
-        return SitzungListingResponse::BadReq;
+        return ListingGetResponse::BadReq;
     };
 
     inner(
@@ -147,7 +146,7 @@ async fn kal_date_get(
     .await
     .unwrap_or_else(|e| {
         warn!("Error: {e}");
-        SitzungListingResponse::Error(e.to_string())
+        ListingGetResponse::Error(e.to_string())
     })
 }
 
@@ -162,20 +161,20 @@ async fn kal_date_get(
         params::IfModSince,
         params::ExpandQueryParam,
     ),
-    responses(SitzungListingResponse)
+    responses(ListingGetResponse<models::Sitzung>)
 )]
 async fn kal_get(
     headers: HeaderMap,
     Query(query_params): Query<params::KalGetQueryParams>,
     Query(expand): Query<params::ExpandQueryParam>,
     State(api_impl): State<Arc<PazufaServer>>,
-) -> SitzungListingResponse {
+) -> ListingGetResponse<models::Sitzung> {
     async fn inner(
         server: &PazufaServer,
         header_params: &params::IfModSince,
         query_params: &params::KalGetQueryParams,
         expand: bool,
-    ) -> anyhow::Result<SitzungListingResponse> {
+    ) -> anyhow::Result<ListingGetResponse<models::Sitzung>> {
         let qparams = query_params;
         let hparams = header_params;
         let mut tx = server.sqlx_db.begin().await?;
@@ -192,7 +191,7 @@ async fn kal_get(
                 "Parameters were chosen such that the request is unsatisfiable: {:?}, ims={:?}",
                 query_params, header_params.if_modified_since
             );
-            return Ok(SitzungListingResponse::BadReq);
+            return Ok(ListingGetResponse::BadReq);
         };
 
         let params = SitzungFilterParameters {
@@ -221,7 +220,7 @@ async fn kal_get(
         params::IfModSince::try_from(headers.get(HeaderName::from_static("if-modified-since")))
     else {
         debug!("If-mod-since header was malformed");
-        return SitzungListingResponse::BadReq;
+        return ListingGetResponse::BadReq;
     };
 
     inner(
@@ -233,7 +232,7 @@ async fn kal_get(
     .await
     .unwrap_or_else(|e| {
         warn!("Error: {e}");
-        SitzungListingResponse::Error(e.to_string())
+        ListingGetResponse::Error(e.to_string())
     })
 }
 
