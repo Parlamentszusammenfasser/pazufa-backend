@@ -61,4 +61,9 @@ impl Regex {
         let input: Vec<_> = s.chars().collect();
         self.nfa.matches(&input)
     }
+
+    #[must_use]
+    pub fn estimated_mem_size(&self) -> usize {
+        self.nfa.estimated_size()
+    }
 }

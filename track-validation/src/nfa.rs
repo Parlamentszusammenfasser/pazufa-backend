@@ -78,13 +78,17 @@ impl RegexNfa {
         tracing::info!(
             "NFA Constructed with {} states, estimated size: {} bytes",
             nfa.states.len(),
-            nfa.states.iter().fold(0usize, |accu, st| accu
-                + std::mem::size_of_val(st)
-                + st.transitions.len()
-                    * (std::mem::size_of::<InputChar>() + std::mem::size_of::<usize>()))
+            nfa.estimated_size()
         );
         tracing::debug!("{nfa}");
         nfa
+    }
+    pub fn estimated_size(&self) -> usize {
+        self.states.iter().fold(0usize, |accu, st| {
+            accu + std::mem::size_of_val(st)
+                + st.transitions.len()
+                    * (std::mem::size_of::<InputChar>() + 2 * std::mem::size_of::<usize>())
+        })
     }
     fn push_state(states: &mut Vec<State>) -> usize {
         states.push(State::default());
@@ -210,7 +214,7 @@ impl RegexNfa {
                 state
             })
             .collect();
-        let reduced = Self::merge_dead_ends(reduced);
+        let reduced = Self::collapse_equivalent_states(reduced);
         tracing::info!(
             "Eliminated epsilon transitions, reduced NFA from {len} to {} states",
             reduced.len()
@@ -218,24 +222,32 @@ impl RegexNfa {
         self.states = reduced;
     }
 
-    // states without outgoing transitions cannot be told apart, since every state is
-    // accepting, so all of them collapse into the first one. It has to survive, because
-    // the transitions leading into it still consume input
-    fn merge_dead_ends(states: Vec<State>) -> Vec<State> {
-        let Some(sink) = states.iter().position(|state| state.transitions.is_empty()) else {
-            return states;
-        };
-        // surviving states keep their relative order, so the start state stays at 0
+    fn collapse_equivalent_states(mut states: Vec<State>) -> Vec<State> {
+        // do while (reduction happens)
+        // reduce for sink = next state by index
+        let mut current_index = 0;
+        while current_index < states.len() {
+            let last_len = states.len();
+            states = Self::collapse_state(states, current_index);
+            if last_len == states.len() {
+                current_index += 1;
+            }
+        }
+        states
+    }
+    fn collapse_state(states: Vec<State>, sink_index: usize) -> Vec<State> {
+        let sink_trans = states[sink_index].transitions.clone();
         let mut removed = 0;
+        // for each slot it contains the index of it's state after removing equivalent states
         let new_index: Vec<usize> = states
             .iter()
             .enumerate()
-            .map(|(old, state)| {
-                if old > sink && state.transitions.is_empty() {
+            .map(|(old_idx, state)| {
+                if old_idx > sink_index && state.transitions == states[sink_index].transitions {
                     removed += 1;
-                    sink
+                    sink_index
                 } else {
-                    old - removed
+                    old_idx - removed
                 }
             })
             .collect();
@@ -243,8 +255,12 @@ impl RegexNfa {
         states
             .into_iter()
             .enumerate()
-            .filter(|(old, state)| *old <= sink || !state.transitions.is_empty())
+            .filter(|(old_idx, state)| {
+                // keep the states that are: not after sink_index OR are different from it
+                *old_idx <= sink_index || state.transitions != sink_trans
+            })
             .map(|(_, mut state)| {
+                // then fixup the target indices of transitions
                 for targets in state.transitions.values_mut() {
                     // several targets may have collapsed into the same state
                     let mut merged = Vec::with_capacity(targets.len());
