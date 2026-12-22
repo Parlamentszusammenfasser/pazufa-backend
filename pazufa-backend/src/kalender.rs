@@ -7,7 +7,7 @@ use pazufa_backend_lib::api::auth::Claims;
 use pazufa_backend_lib::api::sitzung::{self as libsitz, get_sitzung_by_parameter};
 use pazufa_backend_lib::api::{ListingGetResponse, PutResponse, find_applicable_date_range};
 use pazufa_backend_lib::db::retrieve::SitzungFilterParameters;
-use pazufa_models::params::{self, HeaderParams, ListOrder, XScraperId};
+use pazufa_models::params::{self, HeaderParams, XScraperId};
 use pazufa_models::{self as models, APIScope};
 use std::sync::Arc;
 use tracing::{debug, instrument, warn};
@@ -72,8 +72,9 @@ async fn kal_date_put(
     tags = ["Sitzung", "Unauthorisiert"],
     params(
         params::KalDateGetPathParams,
+        params::PaginationQueryParams,
         params::IfModSince,
-        params::ExpandQueryParam,
+        params::RepresentationQueryParams,
     ),
     responses(ListingGetResponse<models::Sitzung>)
 )]
@@ -81,8 +82,8 @@ async fn kal_date_put(
 async fn kal_date_get(
     headers: HeaderMap,
     Path(path_params): Path<params::KalDateGetPathParams>,
-    Query(query_params): Query<params::KalDateGetQueryParams>,
-    Query(expand): Query<params::ExpandQueryParam>,
+    Query(paginate): Query<params::PaginationQueryParams>,
+    Query(repr): Query<params::RepresentationQueryParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> ListingGetResponse<models::Sitzung, String> {
     async fn inner(
@@ -90,7 +91,7 @@ async fn kal_date_get(
         ims: &params::IfModSince,
         datum: chrono::NaiveDate,
         parlament: models::Parlament,
-        query_params: &params::KalDateGetQueryParams,
+        paginate: &params::PaginationQueryParams,
         expand: bool,
     ) -> anyhow::Result<ListingGetResponse<models::Sitzung, String>> {
         let Some(dr) = find_applicable_date_range(
@@ -113,13 +114,13 @@ async fn kal_date_get(
             if_mod_since: ims.if_modified_since,
             vgid: None,
             wp: None,
-            ord: ListOrder::default(),
+            ord: paginate.order,
         };
         let mut tx = server.sqlx_db.begin().await?;
         let result = get_sitzung_by_parameter(
             params,
-            query_params.page,
-            query_params.per_page,
+            paginate.page,
+            paginate.per_page,
             expand,
             format!("/api/v2/kalender/{parlament}/{datum}"),
             &mut tx,
@@ -140,8 +141,8 @@ async fn kal_date_get(
         &ims,
         path_params.datum,
         path_params.parlament,
-        &query_params,
-        expand.expand.unwrap_or(false),
+        &paginate,
+        repr.expand,
     )
     .await
     .unwrap_or_else(|e| {
@@ -158,57 +159,59 @@ async fn kal_date_get(
     tags = ["Sitzung", "Unauthorisiert"],
     params(
         params::KalGetQueryParams,
+        params::PaginationQueryParams,
         params::IfModSince,
-        params::ExpandQueryParam,
+        params::RepresentationQueryParams,
     ),
     responses(ListingGetResponse<models::Sitzung>)
 )]
 async fn kal_get(
     headers: HeaderMap,
-    Query(query_params): Query<params::KalGetQueryParams>,
-    Query(expand): Query<params::ExpandQueryParam>,
+    Query(filters): Query<params::KalGetQueryParams>,
+    Query(paginate): Query<params::PaginationQueryParams>,
+    Query(repr): Query<params::RepresentationQueryParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> ListingGetResponse<models::Sitzung> {
     async fn inner(
         server: &PazufaServer,
         header_params: &params::IfModSince,
-        query_params: &params::KalGetQueryParams,
+        filters: &params::KalGetQueryParams,
+        paginate: &params::PaginationQueryParams,
         expand: bool,
     ) -> anyhow::Result<ListingGetResponse<models::Sitzung>> {
-        let qparams = query_params;
         let hparams = header_params;
         let mut tx = server.sqlx_db.begin().await?;
         let result = find_applicable_date_range(
-            qparams.y,
-            qparams.m,
-            qparams.dom,
-            qparams.since,
-            qparams.until,
+            filters.y,
+            filters.m,
+            filters.dom,
+            filters.since,
+            filters.until,
             None,
         );
         let Some(result) = result else {
             debug!(
                 "Parameters were chosen such that the request is unsatisfiable: {:?}, ims={:?}",
-                query_params, header_params.if_modified_since
+                filters, header_params.if_modified_since
             );
             return Ok(ListingGetResponse::BadReq);
         };
 
         let params = SitzungFilterParameters {
-            gremium_like: qparams.gr.clone(),
-            parlament: qparams.p,
+            gremium_like: filters.gr.clone(),
+            parlament: filters.p,
             if_mod_since: hparams.if_modified_since,
             vgid: None,
-            wp: qparams.wp,
+            wp: filters.wp,
             since: result.since,
             until: result.until,
-            ord: ListOrder::default(),
+            ord: paginate.order,
         };
 
         Ok(get_sitzung_by_parameter(
             params,
-            query_params.page,
-            query_params.per_page,
+            paginate.page,
+            paginate.per_page,
             expand,
             "/api/v2/kalender",
             &mut tx,
@@ -223,24 +226,19 @@ async fn kal_get(
         return ListingGetResponse::BadReq;
     };
 
-    inner(
-        api_impl.as_ref(),
-        &ims,
-        &query_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("Error: {e}");
-        ListingGetResponse::Error(e.to_string())
-    })
+    inner(api_impl.as_ref(), &ims, &filters, &paginate, repr.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("Error: {e}");
+            ListingGetResponse::Error(e.to_string())
+        })
 }
 
 #[cfg(test)]
 mod test {
     use crate::testing::{
-        TestClient, TestSetup, authtesting, rfc3339, seed_sitzungen, test_sitzung, tomorrow,
-        yesterday,
+        TestClient, TestSetup, assert_filters, assert_paging_and_order, authtesting, rfc3339,
+        seed_sitzungen, test_sitzung, tomorrow, yesterday,
     };
     use chrono::Datelike;
     use pazufa_models::params::{self, HeaderParams, XScraperId};
@@ -485,6 +483,44 @@ mod test {
         // malformed query parameters
         let rsp = client.get("/api/v2/kalender?p=XX", &[]).await;
         assert_eq!(rsp.status, 400, "{rsp:?}");
+
+        drop(client);
+        scenario.teardown().await;
+    }
+
+    #[tokio::test]
+    async fn test_kalender_paging_order() {
+        let mut scenario = TestSetup::new("test_kalender_paging_order").await;
+        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
+        let client = TestClient::new(Arc::clone(&server)).await;
+
+        let now = chrono::Utc::now();
+        let sessions = [1, 2, 3].map(|n| test_sitzung(now, n));
+        seed_sitzungen(&client, &server, &sessions).await;
+        let nummer = |s: &models::Sitzung| s.nummer;
+
+        assert_paging_and_order(
+            &client,
+            "/api/v2/kalender?gr=tests&p=BT",
+            &[1, 2, 3],
+            nummer,
+        )
+        .await;
+        assert_paging_and_order(
+            &client,
+            &format!("/api/v2/kalender/BT/{}", now.date_naive()),
+            &[1, 2, 3],
+            nummer,
+        )
+        .await;
+        // an empty committee filter is ignored
+        assert_filters(
+            &client,
+            "/api/v2/kalender",
+            &[("gr=", &[1, 2, 3][..]), ("gr=&p=BR", &[])],
+            nummer,
+        )
+        .await;
 
         drop(client);
         scenario.teardown().await;

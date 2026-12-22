@@ -164,40 +164,31 @@ pub async fn vorgang_get_by_id(
 pub async fn vorgang_get(
     server: &PazufaServer,
     header_params: &params::IfModSince,
-    query_params: &params::VorgangGetQueryParams,
+    filters: &params::VorgangQueryFilters,
+    pqps: &params::PaginationQueryParams,
     expand: bool,
 ) -> Result<ListingGetResponse<models::Vorgang>> {
     let mut tx = server.sqlx_db.begin().await?;
-    if let Some(range) = find_applicable_date_range(
-        None,
-        None,
-        None,
-        query_params.since,
-        query_params.until,
-        None,
-    ) {
+    if let Some(range) =
+        find_applicable_date_range(None, None, None, filters.since, filters.until, None)
+    {
         let parameters = retrieve::VGGetParameters {
             if_mod_since: header_params.if_modified_since,
-            inifch: query_params.fach.clone(),
-            iniorg: query_params.org.clone(),
-            inipsn: query_params.person.clone(),
+            inifch: filters.fach.clone(),
+            iniorg: filters.org.clone(),
+            inipsn: filters.person.clone(),
             lower_date: range.since,
-            parlament: query_params.p,
-            rt: query_params.rt,
-            sg: query_params.sg,
+            parlament: filters.p,
+            rt: filters.rt,
+            sg: filters.sg,
             upper_date: range.until,
-            vgtyp: query_params.vgtyp,
-            wp: query_params.wp.map(i32::from),
-            ord: query_params.order,
+            vgtyp: filters.vgtyp,
+            wp: filters.wp.map(i32::from),
+            ord: pqps.order,
         };
-        let result = retrieve::vorgang_by_parameter(
-            parameters,
-            query_params.page,
-            query_params.per_page,
-            expand,
-            &mut tx,
-        )
-        .await?;
+        let result =
+            retrieve::vorgang_by_parameter(parameters, pqps.page, pqps.per_page, expand, &mut tx)
+                .await?;
         if result.1.is_empty() {
             tx.rollback().await?;
             if let Some(if_modified_since) = header_params.if_modified_since {
@@ -206,7 +197,7 @@ pub async fn vorgang_get(
             } else {
                 debug!(
                     "Parameters did not yield any content: {:?}, ims=None",
-                    query_params
+                    filters
                 );
                 Ok(ListingGetResponse::NoContent)
             }
@@ -224,7 +215,7 @@ pub async fn vorgang_get(
         tx.rollback().await?;
         debug!(
             "Parameters were chosen such that the request is unsatisfiable: {:?}, ims={:?}",
-            query_params, header_params.if_modified_since
+            filters, header_params.if_modified_since
         );
         Ok(ListingGetResponse::BadReq)
     }
@@ -249,11 +240,11 @@ mod test_endpoints {
             let response = super::vorgang_get(
                 server,
                 &params::IfModSince::default(),
-                &params::VorgangGetQueryParams {
+                &params::VorgangQueryFilters::default(),
+                &params::PaginationQueryParams {
                     page: Some(page),
                     per_page: Some(per_page),
                     order,
-                    ..Default::default()
                 },
                 false,
             )
@@ -411,7 +402,8 @@ mod test_endpoints {
         let response = super::vorgang_get(
                 &scenario.server,
                     &params::IfModSince::default(),
-                    &params::VorgangGetQueryParams {
+                    &params::VorgangQueryFilters::default(),
+                    &params::PaginationQueryParams{
                         page: Some(500),
                         ..Default::default()
                     },
@@ -442,12 +434,13 @@ mod test_endpoints {
             let response = super::vorgang_get(
                 server,
                     &params::IfModSince::default(),
-                    &params::VorgangGetQueryParams {
+                    &params::VorgangQueryFilters{
                         since: Some(Utc::now()),
                         until: Some(Utc::now() - chrono::Duration::days(365)), // invalid: until is before since
                        ..Default::default()
                     },
-                false,
+                    &params::PaginationQueryParams::default(),
+                    false,
                 )
                 .await
                 .expect("Failed to get valid server respone when trying to get existing Vorgang with invalid date range.");
@@ -455,11 +448,12 @@ mod test_endpoints {
             let response = super::vorgang_get(
                 server,
                     &params::IfModSince::default(),
-                    &params::VorgangGetQueryParams {
+                    &params::VorgangQueryFilters{
                         since: Some(Utc::now() + chrono::Duration::days(365)),
                         until: Some(Utc::now() + chrono::Duration::days(366)),
                        ..Default::default()
                     },
+                    &params::PaginationQueryParams::default(),
                     false,
                 )
                 .await
@@ -500,13 +494,16 @@ mod test_endpoints {
             let response = super::vorgang_get(
                 server,
                     &params::IfModSince::default(),
-                    &params::VorgangGetQueryParams {
-                        page: Some(0),
-                        per_page: Some(32),
+                    &params::VorgangQueryFilters {
                         p: Some(models::Parlament::Bt),
                         vgtyp: Some(test_vorgang.typ),
                         wp: Some(test_vorgang.wahlperiode),
                        ..Default::default()
+                    },
+                    &params::PaginationQueryParams{
+                        page: Some(0),
+                        per_page: Some(32),
+                        ..Default::default()
                     },
                     false,
                 )

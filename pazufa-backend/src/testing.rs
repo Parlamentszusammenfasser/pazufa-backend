@@ -384,3 +384,109 @@ pub(crate) fn yesterday(dt: chrono::DateTime<chrono::Utc>) -> chrono::DateTime<c
 pub(crate) fn rfc3339(dt: chrono::DateTime<chrono::Utc>) -> String {
     dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
+
+fn with_query(url: &str, query: &str) -> String {
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{sep}{query}")
+}
+
+/// Walks all pages of `url` and collects `key` of every element, page by page.
+async fn collect_pages<T: serde::de::DeserializeOwned, K>(
+    client: &TestClient,
+    url: &str,
+    per_page: u32,
+    key: impl Fn(&T) -> K,
+) -> Vec<Vec<K>> {
+    let mut pages = vec![];
+    for page in 1u32.. {
+        let url = with_query(url, &format!("per_page={per_page}&page={page}"));
+        let rsp = client.get(&url, &[]).await;
+        assert_eq!(rsp.status, 200, "{url}: {rsp:?}");
+        pages.push(rsp.json::<Vec<T>>().iter().map(&key).collect());
+        if rsp.header("x-total-pages") == Some(page.to_string().as_str()) {
+            return pages;
+        }
+    }
+    unreachable!()
+}
+
+/// Checks `page`, `per_page` and `order` of a listing endpoint. `url` may carry filters;
+/// `asc` is the complete result set in ascending order and needs at least three elements.
+pub(crate) async fn assert_paging_and_order<T, K, E>(
+    client: &TestClient,
+    url: &str,
+    asc: &[E],
+    key: impl Fn(&T) -> K + Copy,
+) where
+    T: serde::de::DeserializeOwned,
+    K: PartialEq<E> + Debug,
+    E: Debug + Clone,
+{
+    let desc: Vec<E> = asc.iter().rev().cloned().collect();
+    let pairs = |v: &[E]| v.chunks(2).map(<[E]>::to_vec).collect::<Vec<_>>();
+    assert_eq!(
+        collect_pages(client, url, 64, key).await,
+        [asc.to_vec()],
+        "{url}: default must be asc"
+    );
+    // ordering applies to the whole result set, not to each page
+    for (order, expected) in [("asc", asc), ("desc", &desc[..])] {
+        let url = with_query(url, &format!("order={order}"));
+        assert_eq!(
+            collect_pages(client, &url, 2, key).await,
+            pairs(expected),
+            "{url}"
+        );
+    }
+    let overflow = with_query(
+        url,
+        &format!(
+            "per_page=2&page={}",
+            asc.len().div_ceil(2).saturating_add(1)
+        ),
+    );
+    assert_eq!(client.get(&overflow, &[]).await.status, 204, "{overflow}");
+}
+
+/// Asserts for each `(query, expected)` that `base?query` lists exactly `expected` (204 if empty).
+pub(crate) async fn assert_filters<T, K, E>(
+    client: &TestClient,
+    base: &str,
+    cases: &[(&str, &[E])],
+    key: impl Fn(&T) -> K,
+) where
+    T: serde::de::DeserializeOwned,
+    K: PartialEq<E> + Debug,
+    E: Debug,
+{
+    for (query, expected) in cases {
+        let rsp = client.get(&with_query(base, query), &[]).await;
+        if expected.is_empty() {
+            assert_eq!(rsp.status, 204, "{query}: {rsp:?}");
+        } else {
+            assert_eq!(rsp.status, 200, "{query}: {rsp:?}");
+            let got: Vec<K> = rsp.json::<Vec<T>>().iter().map(&key).collect();
+            assert_eq!(got, *expected, "{query}");
+        }
+    }
+}
+
+/// PUTs each object as its own `ReplacementPutRequest` (so the insertion order is well defined),
+/// authenticated as admin.
+pub(crate) async fn seed_objects<B: serde::Serialize>(
+    client: &TestClient,
+    server: &PazufaServer,
+    url: &str,
+    objects: &[B],
+) {
+    let (_, admin_key, _) = gen_all_keylevels(server)
+        .await
+        .expect("Failed to generate api keys");
+    for o in objects {
+        let body = serde_json::json!({ "objects": [o], "replacing": [] }).to_string();
+        let rsp = client
+            .call("PUT", url, &[("x-api-key", &admin_key)], Some(&body))
+            .await;
+        assert_eq!(rsp.status, 201, "PUT {url} failed: {rsp:?}");
+    }
+}

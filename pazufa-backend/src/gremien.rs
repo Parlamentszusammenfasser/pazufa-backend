@@ -25,12 +25,12 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     path = "",
     tags = ["Miscellaneous", "Data-Administration"],
     security(("apiKey" = [  "admin", "keyadder"])),
-    params(params::GremienDeleteByParamQueryParams),
+    params(params::GremienQueryFilters),
     responses(DeleteResponse)
 )]
 async fn gremien_delete_by_param(
     claims: Claims,
-    Query(query_params): Query<params::GremienDeleteByParamQueryParams>,
+    Query(filters): Query<params::GremienQueryFilters>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
     // Authentication
@@ -38,19 +38,14 @@ async fn gremien_delete_by_param(
         debug!("Unauthorized access to autoren_delete");
         return DeleteResponse::Unauth;
     }
-    let empty_qp = params::GremienDeleteByParamQueryParams {
-        gr: None,
-        p: None,
-        wp: None,
-    };
-    if query_params == empty_qp {
+    if filters == params::GremienQueryFilters::default() {
         debug!(
             "You tried to delete all Gremien with an empty filter. This is not possible for safety reasons. Try to give me at least one filter"
         );
         return DeleteResponse::Forbid;
     }
 
-    match libmisca::gremien_delete_by_param(api_impl.as_ref(), &query_params).await {
+    match libmisca::gremien_delete_by_param(api_impl.as_ref(), &filters).await {
         Ok(()) => DeleteResponse::Success,
         Err(e) => {
             warn!("Application was unable to delete autoren: {e}");
@@ -95,14 +90,18 @@ async fn gremien_put(
     path = "",
     description = "Retrieves a list of committees filtered by optional parameters. Returns committees matching the specified criteria from parliament bodies and electoral periods.",
     tags = ["Miscellaneous", "Unauthorisiert"],
-    params(params::GremienGetQueryParams),
+    params(
+        params::GremienQueryFilters,
+        params::PaginationQueryParams
+    ),
     responses(ListingGetResponse<models::Gremium>)
 )]
 async fn gremien_get(
-    Query(query_params): Query<params::GremienGetQueryParams>,
+    Query(filters): Query<params::GremienQueryFilters>,
+    Query(paginate): Query<params::PaginationQueryParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> ListingGetResponse<models::Gremium> {
-    libmisc::gremien_get(api_impl.as_ref(), &query_params)
+    libmisc::gremien_get(api_impl.as_ref(), &filters, &paginate)
         .await
         .unwrap_or_else(|e| {
             warn!("{e}");
@@ -112,7 +111,9 @@ async fn gremien_get(
 
 #[cfg(test)]
 mod test {
-    use crate::testing::{TestSetup, authtesting};
+    use crate::testing::{
+        TestClient, TestSetup, assert_filters, assert_paging_and_order, authtesting, seed_objects,
+    };
     use pazufa_models::APIScope;
     use pazufa_models::{self as models, params};
     use std::sync::Arc;
@@ -154,7 +155,7 @@ mod test {
         let call_closure = |hm, server| async {
             super::gremien_delete_by_param(
                 hm,
-                axum::extract::Query(params::GremienDeleteByParamQueryParams::default()),
+                axum::extract::Query(params::GremienQueryFilters::default()),
                 axum::extract::State(server),
             )
             .await
@@ -167,6 +168,54 @@ mod test {
         )
         .await;
 
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
+        scenario.teardown().await;
+    }
+
+    #[tokio::test]
+    async fn test_gremien_get_paging_order_filters() {
+        let mut scenario = TestSetup::new("test_gremien_get_paging_order_filters").await;
+        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
+        let client = TestClient::new(Arc::clone(&server)).await;
+
+        let gremien = [
+            (models::Parlament::Bt, 20, "Ausschuss für Inneres"),
+            (models::Parlament::Bt, 21, "Haushaltsausschuss"),
+            (models::Parlament::By, 20, "Ausschuss für Bildung"),
+            (models::Parlament::Bt, 20, "Plenum"),
+        ]
+        .map(|(parlament, wahlperiode, name)| models::Gremium {
+            parlament,
+            wahlperiode,
+            name: name.to_owned(),
+            link: None,
+        });
+        seed_objects(&client, &server, "/api/v2/gremien", &gremien).await;
+        let name = |g: &models::Gremium| g.name.clone();
+
+        assert_paging_and_order(
+            &client,
+            "/api/v2/gremien?p=BT",
+            &["Ausschuss für Inneres", "Haushaltsausschuss", "Plenum"],
+            name,
+        )
+        .await;
+        assert_filters(
+            &client,
+            "/api/v2/gremien",
+            &[
+                ("wp=21", &["Haushaltsausschuss"][..]),
+                ("gr=INNERES", &["Ausschuss für Inneres"]),
+                ("gr=&p=BY", &["Ausschuss für Bildung"]),
+                ("p=BT&wp=20&gr=ausschuss", &["Ausschuss für Inneres"]),
+                ("p=BE", &[]),
+            ],
+            name,
+        )
+        .await;
+
+        drop(client);
         let mut server = Arc::into_inner(server);
         scenario.server = server.take();
         scenario.teardown().await;

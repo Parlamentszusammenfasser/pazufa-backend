@@ -25,12 +25,12 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     path = "",
     tags = ["Miscellaneous", "Data-Administration"],
     security(("apiKey" = [  "admin", "keyadder"])),
-    params(params::AutorenDeleteByParamQueryParams),
+    params(params::AutorenQueryFilters),
     responses(DeleteResponse)
 )]
 async fn autoren_delete_by_param(
     claims: Claims,
-    Query(query_params): Query<params::AutorenDeleteByParamQueryParams>,
+    Query(filters): Query<params::AutorenQueryFilters>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
     // Authentication
@@ -39,18 +39,13 @@ async fn autoren_delete_by_param(
         return DeleteResponse::Unauth;
     }
 
-    let empty_qp = params::AutorenDeleteByParamQueryParams {
-        person: None,
-        fach: None,
-        org: None,
-    };
-    if query_params == empty_qp {
+    if filters == params::AutorenQueryFilters::default() {
         debug!(
             "You tried to delete all Authors with an empty filter. This is not possible for safety reasons. Try to give me at least one filter"
         );
         return DeleteResponse::Forbid;
     }
-    match libmisca::autoren_delete_by_param(api_impl.as_ref(), &query_params).await {
+    match libmisca::autoren_delete_by_param(api_impl.as_ref(), &filters).await {
         Ok(()) => DeleteResponse::Success,
         Err(e) => {
             warn!("Application was unable to delete autoren: {e}");
@@ -95,14 +90,18 @@ async fn autoren_put(
     path = "",
     description = "Retrieves a list of authors filtered by optional parameters. Returns authors matching the specified criteria including name fragments, professional field, and organization.",
     tags = ["Miscellaneous", "Unauthorisiert"],
-    params(params::AutorenGetQueryParams),
+    params(
+        params::AutorenQueryFilters,
+        params::PaginationQueryParams
+    ),
     responses(ListingGetResponse<models::Autor>)
 )]
 pub async fn autoren_get(
-    Query(query_params): Query<params::AutorenGetQueryParams>,
+    Query(filters): Query<params::AutorenQueryFilters>,
+    Query(paginate): Query<params::PaginationQueryParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> ListingGetResponse<models::Autor> {
-    libmisc::autoren_get(api_impl.as_ref(), &query_params)
+    libmisc::autoren_get(api_impl.as_ref(), &filters, &paginate)
         .await
         .unwrap_or_else(|e| {
             warn!(error = ?e);
@@ -112,7 +111,9 @@ pub async fn autoren_get(
 
 #[cfg(test)]
 mod test {
-    use crate::testing::{TestSetup, authtesting};
+    use crate::testing::{
+        TestClient, TestSetup, assert_filters, assert_paging_and_order, authtesting, seed_objects,
+    };
     use pazufa_models::APIScope;
     use pazufa_models::{self as models, params};
     use std::sync::Arc;
@@ -154,7 +155,7 @@ mod test {
         let call_closure = |hm, server| async {
             super::autoren_delete_by_param(
                 hm,
-                axum::extract::Query(params::AutorenDeleteByParamQueryParams::default()),
+                axum::extract::Query(params::AutorenQueryFilters::default()),
                 axum::extract::State(server),
             )
             .await
@@ -167,6 +168,56 @@ mod test {
         )
         .await;
 
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
+        scenario.teardown().await;
+    }
+
+    #[tokio::test]
+    async fn test_autoren_get_paging_order_filters() {
+        let mut scenario = TestSetup::new("test_autoren_get_paging_order_filters").await;
+        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
+        let client = TestClient::new(Arc::clone(&server)).await;
+
+        // (person, organisation, fachgebiet)
+        let autoren = [
+            (Some("Anna Alpha"), "Org Eins", Some("Ofenbau")),
+            (Some("Bert Beta"), "Org Zwei", None),
+            (None, "Institut Drei", Some("Ofenbau")),
+            (Some("Carl Gamma"), "Institut Vier", Some("Statik")),
+        ]
+        .map(
+            |(p, o, f): (Option<&str>, &str, Option<&str>)| models::Autor {
+                person: p.map(str::to_owned),
+                organisation: o.to_owned(),
+                fachgebiet: f.map(str::to_owned),
+                lobbyregister: None,
+            },
+        );
+        seed_objects(&client, &server, "/api/v2/autoren", &autoren).await;
+        let org = |a: &models::Autor| a.organisation.clone();
+
+        assert_paging_and_order(
+            &client,
+            "/api/v2/autoren?fach=a",
+            &["Org Eins", "Institut Drei", "Institut Vier"],
+            org,
+        )
+        .await;
+        assert_filters(
+            &client,
+            "/api/v2/autoren",
+            &[
+                ("person=ALPHA", &["Org Eins"][..]),
+                ("fach=ofen&org=institut", &["Institut Drei"]),
+                ("person=&fach=&org=Drei", &["Institut Drei"]),
+                ("person=gibtsnicht", &[]),
+            ],
+            org,
+        )
+        .await;
+
+        drop(client);
         let mut server = Arc::into_inner(server);
         scenario.server = server.take();
         scenario.teardown().await;

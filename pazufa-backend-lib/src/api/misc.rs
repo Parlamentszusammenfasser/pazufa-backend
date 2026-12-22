@@ -4,7 +4,7 @@ use crate::db::retrieve;
 use crate::{PazufaError, PazufaServer, Result};
 use pazufa_models as models;
 use pazufa_models::enumerations::DokumentFormat;
-use pazufa_models::params::{self, ListingQueryParams};
+use pazufa_models::params::{self, ListOrder, ListingQueryParams};
 use sqlx::Row;
 use sqlx::SqlSafeStr;
 use std::collections::BTreeMap;
@@ -54,30 +54,36 @@ pub async fn dokumente_get_by_params(
 /// GETs all Authors given the filtering parameters
 /// # Errors
 /// Can fail due to database errors or Pagination errors
-#[instrument(skip_all, fields(query=?query_params))]
+#[instrument(skip_all, fields(query=?filters))]
 pub async fn autoren_get(
     server: &PazufaServer,
-    query_params: &params::AutorenGetQueryParams,
+    filters: &params::AutorenQueryFilters,
+    paginate: &params::PaginationQueryParams,
 ) -> Result<ListingGetResponse<models::Autor>> {
     let mut tx = server.sqlx_db.begin().await?;
     let result = sqlx::query_scalar!(
         "SELECT a.id FROM autor a WHERE
             ($1::text IS NULL AND person IS NULL OR person ILIKE CONCAT('%',$1,'%')) AND
             organisation ILIKE CONCAT('%',$2::text,'%') AND
-            ($3::text IS NULL AND fachgebiet IS NULL OR fachgebiet ILIKE CONCAT('%', $3, '%'))",
-        query_params.person,
-        query_params.org,
-        query_params.fach,
+            ($3::text IS NULL AND fachgebiet IS NULL OR fachgebiet ILIKE CONCAT('%', $3, '%'))
+            ORDER BY
+            CASE WHEN     $4 THEN id END DESC,
+            CASE WHEN NOT $4 THEN id END ASC
+        ",
+        filters.person,
+        filters.org,
+        filters.fach,
+        paginate.order == ListOrder::Descending
     )
     .fetch_all(&mut *tx)
     .await?;
 
     let prp = PaginationResponsePart::new(
         u32::try_from(result.len())?,
-        query_params.page,
-        query_params.per_page,
+        paginate.page,
+        paginate.per_page,
     );
-    if let Some(p) = query_params.page
+    if let Some(p) = paginate.page
         && p > prp.x_page
     {
         return Ok(ListingGetResponse::NoContent);
@@ -87,8 +93,13 @@ pub async fn autoren_get(
     }
     let result = &result[prp.start()..prp.end()];
     let output = sqlx::query!(
-        "SELECT * FROM autor WHERE id = ANY($1::int4[]) ORDER BY id DESC",
-        &result[..]
+        "SELECT * FROM autor WHERE id = ANY($1::int4[])
+            ORDER BY
+            CASE WHEN     $2 THEN id END DESC,
+            CASE WHEN NOT $2 THEN id END ASC
+        ",
+        &result[..],
+        paginate.order == ListOrder::Descending
     )
     .map(|r| models::Autor {
         fachgebiet: r.fachgebiet,
@@ -115,10 +126,11 @@ pub async fn autoren_get(
 /// GETs all Gremien given the filtering parameters
 /// # Errors
 /// Can fail due to database errors or Pagination errors
-#[instrument(skip_all, fields(query=?query_params))]
+#[instrument(skip_all, fields(query=?filters))]
 pub async fn gremien_get(
     server: &PazufaServer,
-    query_params: &params::GremienGetQueryParams,
+    filters: &params::GremienQueryFilters,
+    paginate: &params::PaginationQueryParams,
 ) -> Result<ListingGetResponse<models::Gremium>> {
     let mut tx = server.sqlx_db.begin().await?;
     let mut result = sqlx::query_scalar!(
@@ -126,10 +138,15 @@ pub async fn gremien_get(
             INNER JOIN parlament p ON p.id = g.parl 
             WHERE p.value = COALESCE($1, p.value) AND
             g.wp = COALESCE($2, g.wp) AND
-            ($3::text IS NULL OR g.name ILIKE CONCAT('%',$3,'%'))",
-        query_params.p.map(|x| x.to_string()),
-        query_params.wp.map(i32::from),
-        query_params.gr
+            ($3::text IS NULL OR g.name ILIKE CONCAT('%',$3,'%'))
+            ORDER BY
+            CASE WHEN     $4 THEN g.id END DESC,
+            CASE WHEN NOT $4 THEN g.id END ASC
+            ",
+        filters.p.map(|x| x.to_string()),
+        filters.wp.map(i32::from),
+        filters.gr,
+        paginate.order == ListOrder::Descending
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -139,10 +156,10 @@ pub async fn gremien_get(
     }
     let prp = PaginationResponsePart::new(
         u32::try_from(result.len())?,
-        query_params.page,
-        query_params.per_page,
+        paginate.page,
+        paginate.per_page,
     );
-    if let Some(p) = query_params.page
+    if let Some(p) = paginate.page
         && p > prp.x_page
     {
         return Ok(ListingGetResponse::NoContent);
@@ -155,8 +172,12 @@ pub async fn gremien_get(
         "SELECT g.link, g.name, g.wp, p.value as parl FROM gremium g
             INNER JOIN parlament p ON p.id = g.parl
             WHERE g.id = ANY($1::int4[])
-            ORDER BY g.id DESC",
-        &selected_ids[..]
+            ORDER BY
+            CASE WHEN     $2 THEN g.id END DESC,
+            CASE WHEN NOT $2 THEN g.id END ASC
+            ",
+        &selected_ids[..],
+        paginate.order == ListOrder::Descending
     )
     .fetch_all(&mut *tx)
     .await?
@@ -181,22 +202,20 @@ pub async fn gremien_get(
 /// GETs all Enumeration entries given the filtering parameters and the name of the enumeration
 /// # Errors
 /// Can fail due to database errors or Pagination errors
-#[instrument(skip_all, fields(enum=%path_params.name, contains=?query_params.contains, page=?query_params.page, per_page=?query_params.per_page))]
+#[instrument(skip_all, fields(enum=%path_params.name, contains=?filters.contains, page=?paginate.page, per_page=?paginate.per_page))]
 pub async fn enum_get(
     server: &PazufaServer,
     path_params: &params::EnumPathParams,
-    query_params: &params::EnumGetQueryParams,
+    filters: &params::EnumQueryFilters,
+    paginate: &params::PaginationQueryParams,
 ) -> Result<ListingGetResponse<String>> {
-    let contains = query_params
-        .contains
-        .as_ref()
-        .map_or_else(String::new, |x| {
-            if path_params.name == models::EnumerationNames::Parlamente {
-                x.to_uppercase()
-            } else {
-                x.to_lowercase()
-            }
-        });
+    let contains = filters.contains.as_ref().map_or_else(String::new, |x| {
+        if path_params.name == models::EnumerationNames::Parlamente {
+            x.to_uppercase()
+        } else {
+            x.to_lowercase()
+        }
+    });
     let mut tx = server.sqlx_db.begin().await?;
     let enum_tables: BTreeMap<models::EnumerationNames, &str> = FromIterator::from_iter(
         vec![
@@ -215,22 +234,27 @@ pub async fn enum_get(
     )]
     let mut filtered_ids = sqlx::query(
         sqlx::AssertSqlSafe(format!(
-            "SELECT v.id FROM {} v WHERE v.value ILIKE CONCAT('%',$1::text,'%')",
+            "SELECT v.id FROM {} v WHERE v.value ILIKE CONCAT('%',$1::text,'%')
+            ORDER BY 
+            CASE WHEN     $2 THEN v.id END DESC,
+            CASE WHEN NOT $2 THEN v.id END ASC
+            ",
             enum_tables[&path_params.name]
         ))
         .into_sql_str(),
     )
-    .bind::<_>(contains)
+    .bind(contains)
+    .bind(ListOrder::Descending == paginate.order)
     .map(|r| r.get(0))
     .fetch_all(&mut *tx)
     .await?;
 
     let prp = PaginationResponsePart::new(
         u32::try_from(filtered_ids.len())?,
-        query_params.page,
-        query_params.per_page,
+        paginate.page,
+        paginate.per_page,
     );
-    if let Some(p) = query_params.page
+    if let Some(p) = paginate.page
         && p > prp.x_page
     {
         return Ok(ListingGetResponse::NoContent);
@@ -246,12 +270,17 @@ pub async fn enum_get(
     )]
     let values: Vec<String> = sqlx::query(
         sqlx::AssertSqlSafe(format!(
-            "SELECT v.value FROM {} v WHERE v.id = ANY($1::int4[]) ORDER BY id DESC",
-            enum_tables[&path_params.name]
+            "SELECT v.value FROM {} v WHERE v.id = ANY($1::int4[]) 
+            ORDER BY
+            CASE WHEN     $2 THEN v.id END DESC,
+            CASE WHEN NOT $2 THEN v.id END ASC
+            ",
+            enum_tables[&path_params.name],
         ))
         .into_sql_str(),
     )
     .bind::<_>(select_few)
+    .bind::<_>(paginate.order == ListOrder::Descending)
     .map(|r| r.get(0))
     .fetch_all(&mut *tx)
     .await?;
@@ -295,16 +324,15 @@ pub async fn dokument_get_by_id(
 
 #[cfg(test)]
 mod test_unauthorisiert {
+    use crate::PazufaServer;
     use crate::api::ListingGetResponse;
     use crate::api::vorgang as libvg;
     use crate::utils::testing::{TestSetup, generate};
     use pazufa_models as models;
-    use pazufa_models::dokument::DokumentHash;
-    use pazufa_models::dokument::HashWrapper;
-    use pazufa_models::dokument::ZusammenfassungWrapper;
-    use pazufa_models::dokument::Zusammenfassungstupel;
-    use pazufa_models::enumerations::HashStrategy;
-    use pazufa_models::enumerations::Mime;
+    use pazufa_models::dokument::{
+        DokumentHash, HashWrapper, ZusammenfassungWrapper, Zusammenfassungstupel,
+    };
+    use pazufa_models::enumerations::{HashStrategy, Mime};
     use pazufa_models::params;
     use uuid::uuid;
 
@@ -342,6 +370,24 @@ mod test_unauthorisiert {
             }
         }
         pages
+    }
+    async fn get_all_authors(srv: &PazufaServer) -> ListingGetResponse<models::Autor> {
+        super::autoren_get(
+            srv,
+            &params::AutorenQueryFilters::default(),
+            &params::PaginationQueryParams::default(),
+        )
+        .await
+        .expect("Failed to get all Autors on Page 1")
+    }
+    async fn get_all_gremien(srv: &PazufaServer) -> ListingGetResponse<models::Gremium> {
+        super::gremien_get(
+            srv,
+            &params::GremienQueryFilters::default(),
+            &params::PaginationQueryParams::default(),
+        )
+        .await
+        .expect("Failed to get all Gremien on Page 1")
     }
 
     #[tokio::test]
@@ -392,7 +438,8 @@ mod test_unauthorisiert {
         .expect("Failed to create Vorgang.");
         let result = super::autoren_get(
             &scenario.server,
-            &params::AutorenGetQueryParams {
+            &params::AutorenQueryFilters::default(),
+            &params::PaginationQueryParams {
                 page: Some(500),
                 ..Default::default()
             },
@@ -408,9 +455,7 @@ mod test_unauthorisiert {
     #[tokio::test]
     async fn autor_get_nocontent() {
         let scenario = TestSetup::new("autor_get_nocontent").await;
-        let r = super::autoren_get(&scenario.server, &params::AutorenGetQueryParams::default())
-            .await
-            .expect("Failed to get Autor.");
+        let r = get_all_authors(&scenario.server).await;
         assert!(matches!(r, ListingGetResponse::NoContent));
         scenario.teardown().await;
     }
@@ -431,9 +476,7 @@ mod test_unauthorisiert {
         .await
         .expect("Failed to create Autor.");
 
-        let r = super::autoren_get(&scenario.server, &params::AutorenGetQueryParams::default())
-            .await
-            .expect("Failed to get Autor.");
+        let r = get_all_authors(&scenario.server).await;
         assert!(
             matches!( &r,
                 ListingGetResponse::Success { body, .. } if !body.is_empty()),
@@ -458,7 +501,8 @@ mod test_unauthorisiert {
         .expect("Failed to create Vorgang.");
         let result = super::gremien_get(
             &scenario.server,
-            &params::GremienGetQueryParams {
+            &params::GremienQueryFilters::default(),
+            &params::PaginationQueryParams {
                 page: Some(500),
                 ..Default::default()
             },
@@ -475,12 +519,9 @@ mod test_unauthorisiert {
     #[tokio::test]
     async fn gremien_get_nocontent() {
         let scenario = TestSetup::new("test_gremien_get_nocontent").await;
-        let result =
-            super::gremien_get(&scenario.server, &params::GremienGetQueryParams::default())
-                .await
-                .expect("Failed to get Gremium.");
+        let r = get_all_gremien(&scenario.server).await;
         assert!(
-            matches!(result, ListingGetResponse::NoContent),
+            matches!(r, ListingGetResponse::NoContent),
             "Expected to find no entries"
         );
         scenario.teardown().await;
@@ -501,21 +542,21 @@ mod test_unauthorisiert {
         .await
         .expect("Failed to create Vorgang.");
 
-        let result =
-            super::gremien_get(&scenario.server, &params::GremienGetQueryParams::default()).await;
+        let result = get_all_gremien(&scenario.server).await;
 
         assert!(
-            matches!(&result, Ok(ListingGetResponse::Success { body, prp,  .. })
+            matches!(&result, ListingGetResponse::Success { body, prp,  .. }
                 if body.len() == 1 && body.contains(&generate::default_gremium())
                     && prp.x_page == 1 && prp.x_total_count == 1 && prp.x_total_pages == 1)
         );
 
         let result = super::gremien_get(
             &scenario.server,
-            &params::GremienGetQueryParams {
+            &params::GremienQueryFilters {
                 gr: Some("Inneres".to_string()),
                 ..Default::default()
             },
+            &params::PaginationQueryParams::default(),
         )
         .await;
         assert!(
@@ -526,10 +567,11 @@ mod test_unauthorisiert {
 
         let result = super::gremien_get(
             &scenario.server,
-            &params::GremienGetQueryParams {
+            &params::GremienQueryFilters {
                 p: Some(dft_gremium.parlament),
                 ..Default::default()
             },
+            &params::PaginationQueryParams::default(),
         )
         .await;
         assert!(
@@ -540,10 +582,11 @@ mod test_unauthorisiert {
 
         let result = super::gremien_get(
             &scenario.server,
-            &params::GremienGetQueryParams {
+            &params::GremienQueryFilters {
                 wp: Some(20),
                 ..Default::default()
             },
+            &params::PaginationQueryParams::default(),
         )
         .await;
         assert!(
@@ -554,10 +597,11 @@ mod test_unauthorisiert {
 
         let result = super::gremien_get(
             &scenario.server,
-            &params::GremienGetQueryParams {
+            &params::GremienQueryFilters {
                 p: Some(models::Parlament::Be),
                 ..Default::default()
             },
+            &params::PaginationQueryParams::default(),
         )
         .await;
         assert!(
@@ -585,7 +629,8 @@ mod test_unauthorisiert {
             &params::EnumPathParams {
                 name: models::EnumerationNames::Parlamente,
             },
-            &params::EnumGetQueryParams {
+            &params::EnumQueryFilters::default(),
+            &params::PaginationQueryParams {
                 page: Some(500),
                 ..Default::default()
             },
@@ -613,11 +658,10 @@ mod test_unauthorisiert {
             let result = super::enum_get(
                 &scenario.server,
                 &params::EnumPathParams { name: tp },
-                &params::EnumGetQueryParams {
+                &params::EnumQueryFilters {
                     contains: Some("apfelsaftcocktail".to_string()), // hoffentlich kommt niemand auf die depperte idee apfelsaftcocktail-Gesetzgebung zu machen
-                    page: None,
-                    per_page: None,
                 },
+                &params::PaginationQueryParams::default(),
             )
             .await;
             assert!(
@@ -655,11 +699,10 @@ mod test_unauthorisiert {
             let result = super::enum_get(
                 &scenario.server,
                 &params::EnumPathParams { name },
-                &params::EnumGetQueryParams {
+                &params::EnumQueryFilters {
                     contains: Some(mtch.to_string()),
-                    page: None,
-                    per_page: None,
                 },
+                &params::PaginationQueryParams::default(),
             )
             .await;
             assert!(

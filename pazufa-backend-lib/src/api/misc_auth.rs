@@ -69,10 +69,10 @@ EXISTS (SELECT FROM deletion_select ds WHERE ds.identifier = ",$shorthand,".",$i
 ///
 /// # Errors
 /// Can fail if database operations fail.
-#[instrument(skip_all, fields(query=?query_params))]
+#[instrument(skip_all, fields(query=?filters))]
 pub async fn autoren_delete_by_param(
     server: &PazufaServer,
-    query_params: &params::AutorenDeleteByParamQueryParams,
+    filters: &params::AutorenQueryFilters,
 ) -> Result<()> {
     let mut tx = server.sqlx_db.begin().await?;
     sqlx::query!(
@@ -80,9 +80,9 @@ pub async fn autoren_delete_by_param(
             (a.person IS NULL OR a.person = COALESCE($1, a.person)) AND
             a.organisation = COALESCE($2, a.organisation) AND
             (a.fachgebiet IS NULL OR a.fachgebiet = COALESCE($3, a.fachgebiet))",
-        query_params.person,
-        query_params.org,
-        query_params.fach
+        filters.person,
+        filters.org,
+        filters.fach
     )
     .execute(&mut *tx)
     .await?;
@@ -95,10 +95,10 @@ pub async fn autoren_delete_by_param(
 ///
 /// # Errors
 /// Can fail if database operations fail.
-#[instrument(skip_all, fields(query=?query_params))]
+#[instrument(skip_all, fields(query=?filters))]
 pub async fn gremien_delete_by_param(
     server: &PazufaServer,
-    query_params: &params::GremienDeleteByParamQueryParams,
+    filters: &params::GremienQueryFilters,
 ) -> Result<()> {
     let mut tx = server.sqlx_db.begin().await?;
     sqlx::query!(
@@ -106,9 +106,9 @@ pub async fn gremien_delete_by_param(
             g.name = COALESCE($1, g.name) AND
             g.wp = COALESCE($2, g.wp) AND
             g.parl = COALESCE((SELECT id FROM parlament p WHERE p.value = $3), g.parl)",
-        query_params.gr,
-        query_params.wp.map(i32::from),
-        query_params.p.as_ref().map(ToString::to_string)
+        filters.gr,
+        filters.wp.map(i32::from),
+        filters.p.as_ref().map(ToString::to_string)
     )
     .execute(&mut *tx)
     .await?;
@@ -856,13 +856,8 @@ mod test_authorisierte_sonstige {
     async fn fetch_all_authors(server: &PazufaServer) -> Vec<models::Autor> {
         let autoren = misc::autoren_get(
             server,
-            &params::AutorenGetQueryParams {
-                page: None,
-                per_page: None,
-                fach: None,
-                org: None,
-                person: None,
-            },
+            &params::AutorenQueryFilters::default(),
+            &params::PaginationQueryParams::default(),
         )
         .await
         .expect("Failed to get Autoren.");
@@ -875,13 +870,8 @@ mod test_authorisierte_sonstige {
     async fn fetch_all_gremien(server: &PazufaServer) -> Vec<models::Gremium> {
         let gremien = misc::gremien_get(
             server,
-            &params::GremienGetQueryParams {
-                page: None,
-                per_page: None,
-                gr: None,
-                p: None,
-                wp: None,
-            },
+            &params::GremienQueryFilters::default(),
+            &params::PaginationQueryParams::default(),
         )
         .await
         .expect("Failed to get Gremien.");
@@ -895,11 +885,8 @@ mod test_authorisierte_sonstige {
         let entries = misc::enum_get(
             server,
             &params::EnumPathParams { name },
-            &params::EnumGetQueryParams {
-                page: None,
-                per_page: None,
-                contains: None,
-            },
+            &params::EnumQueryFilters::default(),
+            &params::PaginationQueryParams::default(),
         )
         .await
         .expect("Failed to get Enum.");
@@ -915,10 +902,9 @@ mod test_authorisierte_sonstige {
         let autoren = fetch_all_authors(&scenario.server).await;
         autoren_delete_by_param(
             &scenario.server,
-            &params::AutorenDeleteByParamQueryParams {
-                fach: None,
+            &params::AutorenQueryFilters {
                 org: Some("Mysterium der Ministerien".to_string()),
-                person: None,
+                ..Default::default()
             },
         )
         .await
@@ -931,10 +917,9 @@ mod test_authorisierte_sonstige {
         let autoren = autoren_now;
         autoren_delete_by_param(
             &scenario.server,
-            &params::AutorenDeleteByParamQueryParams {
-                fach: None,
-                org: None,
+            &params::AutorenQueryFilters {
                 person: Some("Harald Maria Töpfer".to_string()),
+                ..Default::default()
             },
         )
         .await
@@ -1001,10 +986,9 @@ mod test_authorisierte_sonstige {
         let gremien = fetch_all_gremien(&scenario.server).await;
         gremien_delete_by_param(
             &scenario.server,
-            &params::GremienDeleteByParamQueryParams {
+            &params::GremienQueryFilters {
                 gr: Some("rrrrrr".to_string()),
-                p: None,
-                wp: None,
+                ..Default::default()
             },
         )
         .await
@@ -1018,10 +1002,9 @@ mod test_authorisierte_sonstige {
 
         gremien_delete_by_param(
             &scenario.server,
-            &params::GremienDeleteByParamQueryParams {
-                gr: None,
+            &params::GremienQueryFilters {
                 p: Some(models::Parlament::Bt),
-                wp: None,
+                ..Default::default()
             },
         )
         .await
@@ -1031,10 +1014,9 @@ mod test_authorisierte_sonstige {
         assert!(gremien.len() == 1 && gremien_after_delete.is_empty());
         gremien_delete_by_param(
             &scenario.server,
-            &params::GremienDeleteByParamQueryParams {
-                gr: None,
-                p: None,
+            &params::GremienQueryFilters {
                 wp: Some(20),
+                ..Default::default()
             },
         )
         .await

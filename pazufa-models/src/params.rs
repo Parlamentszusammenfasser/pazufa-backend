@@ -11,6 +11,17 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid;
 
+fn de_empty_as_none<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let v: Option<String> = Deserialize::deserialize(d)?;
+    if let Some(ref st) = v
+        && st.is_empty()
+    {
+        Ok(None)
+    } else {
+        Ok(v)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema, Default)]
 pub enum ListOrder {
     #[default]
@@ -125,32 +136,6 @@ pub struct ListingQueryParams {
     #[serde(default)]
     pub order: ListOrder,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, IntoParams, ToSchema, Default)]
-#[into_params(parameter_in = Query)]
-pub struct AutorenDeleteByParamQueryParams {
-    /// Filter by author name substring. Returns items where an author's name contains this string (case-insensitive).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub person: Option<String>,
-    /// Filter by author's professional field. Returns items where an author has the specified professional expertise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fach: Option<String>,
-    /// Filter by author organization. Returns items where an author belongs to the specified organization.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub org: Option<String>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, IntoParams, ToSchema, Default)]
-#[into_params(parameter_in = Query)]
-pub struct GremienDeleteByParamQueryParams {
-    /// Filter by committee name substring. Returns committees whose names contain this string (case-insensitive). Used in conjunction with parlament parameter.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub gr: Option<String>,
-    /// Filter by parliament code. Returns only items related to the specified parliament (e.g., 'BT' for Bundestag).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub p: Option<models::Parlament>,
-    /// Filter by electoral period number. Returns only items from the specified electoral period.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub wp: Option<u16>,
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Path)]
@@ -159,22 +144,6 @@ pub struct EnumDeletePathParams {
     pub item: String,
     /// Name of the enumeration type to remove a value from
     pub name: models::EnumerationNames,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
-#[into_params(parameter_in = Query)]
-pub struct AuthListingQueryParams {
-    /// Filter results to include only items updated on or after this timestamp (inclusive lower bound)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub since: Option<chrono::DateTime<chrono::Utc>>,
-    /// Filter results to include only items updated on or before this timestamp (inclusive upper bound)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub until: Option<chrono::DateTime<chrono::Utc>>,
-    /// Page number for paginated results. Starts at 1.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub page: Option<u32>,
-    /// Number of items to return per page. Maximum value is capped at server-defined limit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub per_page: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams)]
@@ -194,22 +163,19 @@ pub struct ApiIdPathParam {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
 #[into_params(parameter_in = Query)]
-pub struct AutorenGetQueryParams {
+pub struct AutorenQueryFilters {
     /// Filter by author name substring. Returns items where an author's name contains this string (case-insensitive).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub person: Option<String>,
     /// Filter by author's professional field. Returns items where an author has the specified professional expertise.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub fach: Option<String>,
     /// Filter by author organization. Returns items where an author belongs to the specified organization.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub org: Option<String>,
-    /// Page number for paginated results. Starts at 1.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub page: Option<u32>,
-    /// Number of items to return per page. Maximum value is capped at server-defined limit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub per_page: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams)]
@@ -221,23 +187,19 @@ pub struct EnumPathParams {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
 #[into_params(parameter_in = Query)]
-pub struct EnumGetQueryParams {
+pub struct EnumQueryFilters {
     /// Filter by substring match. Returns items containing this string (case-insensitive).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub contains: Option<String>,
-    /// Page number for paginated results. Starts at 1.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub page: Option<u32>,
-    /// Number of items to return per page. Maximum value is capped at server-defined limit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub per_page: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
 #[into_params(parameter_in = Query)]
-pub struct GremienGetQueryParams {
+pub struct GremienQueryFilters {
     /// Filter by committee name substring. Returns committees whose names contain this string (case-insensitive). Used in conjunction with parlament parameter.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub gr: Option<String>,
     /// Filter by parliament code. Returns only items related to the specified parliament (e.g., 'BT' for Bundestag).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -245,12 +207,6 @@ pub struct GremienGetQueryParams {
     /// Filter by electoral period number. Returns only items from the specified electoral period.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wp: Option<u16>,
-    /// Page number for paginated results. Starts at 1.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub page: Option<u32>,
-    /// Number of items to return per page. Maximum value is capped at server-defined limit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub per_page: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams)]
@@ -260,17 +216,6 @@ pub struct KalDateGetPathParams {
     pub parlament: models::Parlament,
     /// Date to retrieve sessions for, in ISO 8601 format (YYYY-MM-DD)
     pub datum: chrono::naive::NaiveDate,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
-#[into_params(parameter_in = Query)]
-pub struct KalDateGetQueryParams {
-    /// Page number for paginated results. Starts at 1.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub page: Option<u32>,
-    /// Number of items to return per page. Maximum value is capped at server-defined limit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub per_page: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
@@ -290,7 +235,8 @@ pub struct KalGetQueryParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wp: Option<u16>,
     /// Filter by committee name substring. Returns committees whose names contain this string (case-insensitive). Used in conjunction with parlament parameter.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub gr: Option<String>,
     /// The year to filter results by (1945 or later)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -304,13 +250,6 @@ pub struct KalGetQueryParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(minimum = 1, maximum = 31)]
     pub dom: Option<u32>,
-
-    /// Page number for paginated results. Starts at 1.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub page: Option<u32>,
-    /// Number of items to return per page. Maximum value is capped at server-defined limit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub per_page: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
@@ -322,12 +261,6 @@ pub struct SGetQueryParams {
     /// Filter results to include only items updated on or before this timestamp (inclusive upper bound)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub until: Option<chrono::DateTime<chrono::Utc>>,
-    /// Page number for paginated results. Starts at 1.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub page: Option<u32>,
-    /// Number of items to return per page. Maximum value is capped at server-defined limit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub per_page: Option<u32>,
     /// Filter by parliament code. Returns only items related to the specified parliament (e.g., 'BT' for Bundestag).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub p: Option<models::Parlament>,
@@ -335,7 +268,8 @@ pub struct SGetQueryParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wp: Option<u16>,
     /// Filter by committee name substring. Returns committees whose names contain this string (case-insensitive). Used in conjunction with parlament parameter.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub gr: Option<String>,
     /// Filter by associated legislative process ID. Returns only items related to the specified process.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -343,23 +277,19 @@ pub struct SGetQueryParams {
     /// Filter by legislative process type. Returns only items of the specified process type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vgtyp: Option<models::Vorgangstyp>,
-
-    /// The order the returned list will appear in. Can be ascending or descending
-    #[serde(default)]
-    pub order: ListOrder,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
 #[into_params(parameter_in = Query)]
-pub struct ExpandQueryParam {
+pub struct RepresentationQueryParams {
     /// if `true`, deliver documents as full, expanded objects instead of just their api id
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expand: Option<bool>,
+    #[serde(default)]
+    pub expand: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
 #[into_params(parameter_in = Query)]
-pub struct VorgangGetQueryParams {
+pub struct VorgangQueryFilters {
     /// Filter results to include only items updated on or after this timestamp (inclusive lower bound)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<chrono::DateTime<chrono::Utc>>,
@@ -382,26 +312,33 @@ pub struct VorgangGetQueryParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wp: Option<u16>,
     /// Filter by author name substring. Returns items where an author's name contains this string (case-insensitive).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub person: Option<String>,
     /// Filter by author's professional field. Returns items where an author has the specified professional expertise.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub fach: Option<String>,
     /// Filter by author organization. Returns items where an author belongs to the specified organization.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(deserialize_with = "de_empty_as_none")]
     pub org: Option<String>,
     /// Filter by legislative process type. Returns only items of the specified process type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vgtyp: Option<models::Vorgangstyp>,
-
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, IntoParams, Default)]
+#[into_params(parameter_in = Query)]
+pub struct PaginationQueryParams {
     /// Page number for paginated results. Starts at 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<u32>,
     /// Number of items to return per page. Maximum value is capped at server-defined limit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub per_page: Option<u32>,
-
     /// The order the returned list will appear in. Can be ascending or descending
+    /// NOTE that this does not guarantee by which criterion the list is sorted, only that the
+    /// order is reversible
     #[serde(default)]
     pub order: ListOrder,
 }
@@ -457,9 +394,128 @@ mod test {
     use axum::http::HeaderValue;
     use uuid::uuid;
 
+    /// Parses `q` the same way the axum `Query` extractor does in the handlers.
+    fn parse_query<T: serde::de::DeserializeOwned>(q: &str) -> Result<T, String> {
+        let uri: axum::http::Uri = format!("https://bughunt.lol/x?{q}")
+            .parse()
+            .map_err(|e| format!("invalid uri: {e}"))?;
+        axum::extract::Query::<T>::try_from_uri(&uri)
+            .map(|axum::extract::Query(x)| x)
+            .map_err(|e| e.body_text())
+    }
+
+    /// Checks a query parameter struct:
+    /// - each query in `singles` (`key=value`) sets exactly the field `key`, all others stay default
+    /// - each query in `empty` yields the default (empty strings are "not given")
+    /// - each query in `invalid` is rejected
+    /// - parameters of the sibling structs, which share the same query string, are ignored
+    fn check_params<T>(singles: &[&str], empty: &[&str], invalid: &[&str])
+    where
+        T: serde::de::DeserializeOwned + serde::Serialize + Default + PartialEq + std::fmt::Debug,
+    {
+        let fields = |t: &T| match serde_json::to_value(t).expect("serializable") {
+            serde_json::Value::Object(m) => m,
+            v => panic!("expected an object, got {v}"),
+        };
+        let default = fields(&T::default());
+        assert_eq!(parse_query::<T>(""), Ok(T::default()));
+        for q in singles {
+            let parsed = parse_query::<T>(q).unwrap_or_else(|e| panic!("`{q}`: {e}"));
+            let changed: Vec<_> = fields(&parsed)
+                .into_iter()
+                .filter(|(k, v)| default.get(k).unwrap_or(&serde_json::Value::Null) != v)
+                .map(|(k, _)| k)
+                .collect();
+            let key = q.split('=').next().unwrap_or_default();
+            assert_eq!(changed, [key], "`{q}` must set exactly `{key}`");
+        }
+        for q in empty {
+            assert_eq!(parse_query::<T>(q), Ok(T::default()), "`{q}`");
+        }
+        for q in invalid {
+            assert!(parse_query::<T>(q).is_err(), "`{q}` must be rejected");
+        }
+        let all = "page=3&per_page=7&order=desc&expand=true&p=BT&wp=20&gr=x&person=x&fach=x&org=x&contains=x&vgid=00000000-0000-0000-0000-000000000000&vgtyp=sonstig&sg=1000&rt=Arbeit&since=2024-01-01T00:00:00Z&until=2025-01-01T00:00:00Z&y=2024&m=1&dom=1";
+        assert!(
+            parse_query::<T>(all).is_ok(),
+            "foreign params must be ignored"
+        );
+    }
+
+    #[test]
+    fn query_params_single() {
+        use super::*;
+        const SINCE: &str = "since=2024-01-01T00:00:00Z";
+        const UNTIL: &str = "until=2025-01-01T00:00:00Z";
+        check_params::<PaginationQueryParams>(
+            &["page=2", "per_page=5", "order=desc"],
+            &["order=asc"],
+            &["page=-1", "per_page=1.5", "order=up"],
+        );
+        check_params::<RepresentationQueryParams>(&["expand=true"], &[], &["expand=vielleicht"]);
+        check_params::<AutorenQueryFilters>(
+            &[
+                "person=Karl",
+                "fach=Ofenbau",
+                "org=Ministerium%20der%20Magie",
+            ],
+            &["person=&fach=&org="],
+            &[],
+        );
+        check_params::<EnumQueryFilters>(&["contains=gesetz"], &["contains="], &[]);
+        check_params::<GremienQueryFilters>(
+            &["gr=Inneres", "p=BY", "wp=20"],
+            &["gr="],
+            &["p=XX", "wp=-1"],
+        );
+        check_params::<KalGetQueryParams>(
+            &[
+                SINCE,
+                UNTIL,
+                "p=BT",
+                "wp=20",
+                "gr=Inneres",
+                "y=2024",
+                "m=12",
+                "dom=31",
+            ],
+            &["gr="],
+            &["y=1944", "m=0", "m=13", "dom=0", "dom=32"],
+        );
+        check_params::<SGetQueryParams>(
+            &[
+                SINCE,
+                UNTIL,
+                "p=BR",
+                "wp=19",
+                "gr=Inneres",
+                "vgtyp=sonstig",
+                "vgid=64475b2e-7442-4bd9-a477-27ce1baba21c",
+            ],
+            &["gr="],
+            &["vgid=keine-uuid", "since=gestern"],
+        );
+        check_params::<VorgangQueryFilters>(
+            &[
+                SINCE,
+                UNTIL,
+                "sg=1000",
+                "rt=Arbeit",
+                "p=BY",
+                "wp=20",
+                "person=Karl",
+                "fach=Ofenbau",
+                "org=Fraktion",
+                "vgtyp=sonstig",
+            ],
+            &["person=&fach=&org="],
+            &["sg=1", "rt=Zauberei", "vgtyp=quatsch"],
+        );
+    }
+
     #[test]
     fn list_order_query_param() {
-        use super::{ListOrder, ListingQueryParams, SGetQueryParams, VorgangGetQueryParams};
+        use super::{ListOrder, ListingQueryParams, PaginationQueryParams};
         use axum::extract::Query;
         use axum::http::Uri;
 
@@ -488,12 +544,7 @@ mod test {
                 "{q}"
             );
             assert_eq!(
-                parse::<VorgangGetQueryParams>(q).map(|p| p.order),
-                expected,
-                "{q}"
-            );
-            assert_eq!(
-                parse::<SGetQueryParams>(q).map(|p| p.order),
+                parse::<PaginationQueryParams>(q).map(|p| p.order),
                 expected,
                 "{q}"
             );

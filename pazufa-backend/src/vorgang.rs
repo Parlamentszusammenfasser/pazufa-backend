@@ -7,9 +7,7 @@ use pazufa_backend_lib::api::auth::Claims;
 use pazufa_backend_lib::api::{
     DeleteResponse, GetSingleResponse, ListingGetResponse, PutResponse, vorgang as libvg,
 };
-use pazufa_models::params::{
-    HeaderParams, IfModSince, ListOrder, VorgangGetQueryParams, XScraperId,
-};
+use pazufa_models::params::{HeaderParams, IfModSince, ListOrder, VorgangQueryFilters, XScraperId};
 use pazufa_models::{self as models, APIScope, params};
 use std::sync::Arc;
 use tracing::{debug, warn};
@@ -75,17 +73,19 @@ async fn vorgang_put(
     tags = ["Vorgang", "Unauthorisiert"],
     description = "Retrieves a filterable list of legislative processes. Returns up to 64 processes per request, which can be filtered by various criteria including time range, parliament, and electoral period.",
     params(
-        params::VorgangGetQueryParams,
+        params::VorgangQueryFilters,
+        params::PaginationQueryParams,
         params::IfModSince,
-        params::ExpandQueryParam
+        params::RepresentationQueryParams
         ),
     responses(ListingGetResponse<models::Vorgang>)
 )]
 #[tracing::instrument(skip_all)]
 async fn vorgang_get(
     headers: HeaderMap,
-    Query(query_params): Query<params::VorgangGetQueryParams>,
-    Query(expand): Query<params::ExpandQueryParam>,
+    Query(filters): Query<params::VorgangQueryFilters>,
+    Query(pqps): Query<params::PaginationQueryParams>,
+    Query(repr): Query<params::RepresentationQueryParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> ListingGetResponse<models::Vorgang> {
     // Header parameters
@@ -97,17 +97,12 @@ async fn vorgang_get(
         }
     };
 
-    libvg::vorgang_get(
-        api_impl.as_ref(),
-        &ims,
-        &query_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("{e}");
-        ListingGetResponse::Error(e.to_string())
-    })
+    libvg::vorgang_get(api_impl.as_ref(), &ims, &filters, &pqps, repr.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("{e}");
+            ListingGetResponse::Error(e.to_string())
+        })
 }
 
 #[utoipa::path(
@@ -118,7 +113,7 @@ async fn vorgang_get(
     params(
         params::ApiIdPathParam,
         params::IfModSince,
-        params::ExpandQueryParam,
+        params::RepresentationQueryParams,
         ),
     responses(GetSingleResponse<models::Vorgang>)
 )]
@@ -126,7 +121,7 @@ async fn vorgang_get(
 async fn vorgang_get_by_id(
     headers: HeaderMap,
     Path(path_params): Path<params::ApiIdPathParam>,
-    Query(expand): Query<params::ExpandQueryParam>,
+    Query(repr): Query<params::RepresentationQueryParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> GetSingleResponse<models::Vorgang> {
     // Header parameters
@@ -138,17 +133,12 @@ async fn vorgang_get_by_id(
         }
     };
 
-    libvg::vorgang_get_by_id(
-        api_impl.as_ref(),
-        &ims,
-        &path_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("{e}");
-        GetSingleResponse::Error(e.to_string())
-    })
+    libvg::vorgang_get_by_id(api_impl.as_ref(), &ims, &path_params, repr.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("{e}");
+            GetSingleResponse::Error(e.to_string())
+        })
 }
 
 #[utoipa::path(
@@ -156,27 +146,27 @@ async fn vorgang_get_by_id(
     path = "",
     tags = ["Vorgang", "Data-Administration"],
     description = "Administrative endpoint to delete Vorgang objects from the system by filter parmeters. This operation cannot be undone. With Empty Filters, this is a NOOP",
-    params( params::VorgangGetQueryParams),
+    params( params::VorgangQueryFilters),
     security(("apiKey" = [ "admin", "keyadder"])),
     responses(DeleteResponse)
 )]
 #[tracing::instrument(skip_all)]
 async fn vorgang_bulk_delete(
     claims: Claims,
-    Query(qparams): Query<VorgangGetQueryParams>,
+    Query(filters): Query<VorgangQueryFilters>,
     State(api_impl): State<Arc<PazufaServer>>,
-) -> PutResponse {
+) -> DeleteResponse {
     use pazufa_backend_lib::db;
     if !matches!(claims.0, APIScope::Admin | APIScope::KeyAdder) {
         debug!("Not authorized");
-        return PutResponse::Unauth;
+        return DeleteResponse::Unauth;
     }
 
-    if qparams == VorgangGetQueryParams::default() {
+    if filters == VorgangQueryFilters::default() {
         debug!("Bulk delete endpoint called without filters; This is a NO-OP to prevent accidents");
-        return PutResponse::Success;
+        return DeleteResponse::Success;
     }
-    async fn run(api_impl: Arc<PazufaServer>, qparams: VorgangGetQueryParams) -> Result<()> {
+    async fn run(api_impl: Arc<PazufaServer>, filters: VorgangQueryFilters) -> Result<()> {
         let mut tx = api_impl
             .sqlx_db
             .begin()
@@ -188,16 +178,16 @@ async fn vorgang_bulk_delete(
             db::retrieve::VGGetParameters {
                 ord: ListOrder::default(),
                 if_mod_since: None,
-                inifch: qparams.fach,
-                iniorg: qparams.org,
-                inipsn: qparams.person,
-                lower_date: qparams.since,
-                parlament: qparams.p,
-                rt: qparams.rt,
-                sg: qparams.sg,
-                upper_date: qparams.until,
-                vgtyp: qparams.vgtyp,
-                wp: qparams.wp.map(i32::from),
+                inifch: filters.fach,
+                iniorg: filters.org,
+                inipsn: filters.person,
+                lower_date: filters.since,
+                parlament: filters.p,
+                rt: filters.rt,
+                sg: filters.sg,
+                upper_date: filters.until,
+                vgtyp: filters.vgtyp,
+                wp: filters.wp.map(i32::from),
             },
             &mut *tx,
         )
@@ -213,11 +203,11 @@ async fn vorgang_bulk_delete(
         tx.commit().await.context("Transaction Commit")?;
         Ok(())
     }
-    match run(api_impl, qparams).await {
-        Ok(()) => PutResponse::Success,
+    match run(api_impl, filters).await {
+        Ok(()) => DeleteResponse::Success,
         Err(e) => {
             warn!("Bulk Vorgang Delete Error: {e}");
-            PutResponse::Error(e.to_string())
+            DeleteResponse::Error(e.to_string())
         }
     }
 }
@@ -484,8 +474,8 @@ mod test {
     async fn bulk_delete(
         server: &Arc<PazufaServer>,
         scope: APIScope,
-        qparams: params::VorgangGetQueryParams,
-    ) -> PutResponse {
+        qparams: params::VorgangQueryFilters,
+    ) -> DeleteResponse {
         super::vorgang_bulk_delete(
             Claims(scope, 1),
             axum::extract::Query(qparams),
@@ -502,7 +492,7 @@ mod test {
         let call_closure = |api_key, server| async {
             super::vorgang_bulk_delete(
                 api_key,
-                axum::extract::Query(params::VorgangGetQueryParams::default()),
+                axum::extract::Query(params::VorgangQueryFilters::default()),
                 axum::extract::State(server),
             )
             .await
@@ -511,7 +501,7 @@ mod test {
             Arc::clone(&server),
             &[APIScope::KeyAdder, APIScope::Admin],
             call_closure,
-            pazufa_backend_lib::api::PutResponse::Unauth,
+            pazufa_backend_lib::api::DeleteResponse::Unauth,
         )
         .await;
 
@@ -536,10 +526,10 @@ mod test {
         let response = bulk_delete(
             &server,
             APIScope::Admin,
-            params::VorgangGetQueryParams::default(),
+            params::VorgangQueryFilters::default(),
         )
         .await;
-        assert!(matches!(response, PutResponse::Success));
+        assert!(matches!(response, DeleteResponse::Success));
         assert!(
             vorgang_exists(&server, vorgang.api_id).await,
             "Bulk delete without filters must be a NO-OP, but the Vorgang is gone."
@@ -582,13 +572,13 @@ mod test {
         let response = bulk_delete(
             &server,
             APIScope::KeyAdder,
-            params::VorgangGetQueryParams {
+            params::VorgangQueryFilters {
                 wp: Some(99),
                 ..Default::default()
             },
         )
         .await;
-        assert_eq!(response, PutResponse::Success);
+        assert_eq!(response, DeleteResponse::Success);
         for vorgang in [&bundestag_old_wp, &bundestag_new_wp, &bayern_landtag] {
             assert!(
                 vorgang_exists(&server, vorgang.api_id).await,
@@ -601,13 +591,13 @@ mod test {
         let response = bulk_delete(
             &server,
             APIScope::Admin,
-            params::VorgangGetQueryParams {
+            params::VorgangQueryFilters {
                 wp: Some(20),
                 ..Default::default()
             },
         )
         .await;
-        assert_eq!(response, PutResponse::Success);
+        assert_eq!(response, DeleteResponse::Success);
         assert!(
             !vorgang_exists(&server, bundestag_old_wp.api_id).await,
             "The Vorgang of the filtered electoral period was not deleted."
@@ -624,13 +614,13 @@ mod test {
         let response = bulk_delete(
             &server,
             APIScope::Admin,
-            params::VorgangGetQueryParams {
+            params::VorgangQueryFilters {
                 p: Some(models::Parlament::By),
                 ..Default::default()
             },
         )
         .await;
-        assert_eq!(response, PutResponse::Success);
+        assert_eq!(response, DeleteResponse::Success);
         assert!(
             !vorgang_exists(&server, bayern_landtag.api_id).await,
             "The Vorgang of the filtered parliament was not deleted."
@@ -663,6 +653,71 @@ mod test {
                 .await;
             assert_eq!(rsp.status, 400, "order={order}: {rsp:?}");
         }
+
+        drop(client);
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
+        scenario.teardown().await;
+    }
+    #[tokio::test]
+    async fn test_vorgang_get_paging_order_filters() {
+        use crate::testing::{TestClient, assert_filters, assert_paging_and_order};
+        use models::enumerations::{Ressort, Sachgebiet};
+        use models::{Parlament, Vorgangstyp};
+        let mut scenario = TestSetup::new("test_vorgang_get_paging_order_filters").await;
+        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
+
+        let vg = |n: u128, typ, p, wp| test_vorgang(uuid::Uuid::from_u128(n), typ, p, wp);
+        let v1 = models::Vorgang {
+            initiatoren: vec![models::Autor {
+                person: Some("Anna Alpha".to_owned()),
+                organisation: "Fraktion Eins".to_owned(),
+                fachgebiet: Some("Ofenbau".to_owned()),
+                lobbyregister: None,
+            }],
+            ressort: Some(Ressort::Arbeit),
+            ..vg(1, Vorgangstyp::BuZustimmungInibreg, Parlament::Bt, 20)
+        };
+        let v2 = vg(2, Vorgangstyp::BuZustimmungInibreg, Parlament::Bt, 21);
+        let v3 = vg(3, Vorgangstyp::GgLandParl, Parlament::By, 20);
+        let v4 = models::Vorgang {
+            sachgebiete: vec![Sachgebiet::Wahlen],
+            ..vg(4, Vorgangstyp::BuZustimmungInibreg, Parlament::Bt, 20)
+        };
+        // one transaction each, so their modification timestamps (= list order) are distinct
+        for v in [&v1, &v2, &v3, &v4] {
+            put_vorgang(&server, v).await;
+        }
+        let client = TestClient::new(Arc::clone(&server)).await;
+        let id = |v: &models::Vorgang| v.api_id;
+        let (v1, v2, v3, v4) = (v1.api_id, v2.api_id, v3.api_id, v4.api_id);
+
+        assert_paging_and_order(
+            &client,
+            "/api/v2/vorgang?p=BT&expand=true",
+            &[v1, v2, v4],
+            id,
+        )
+        .await;
+        assert_filters(
+            &client,
+            "/api/v2/vorgang",
+            &[
+                ("wp=21", &[v2][..]),
+                ("vgtyp=gg-land-parl", &[v3]),
+                ("person=ALPHA&org=eins&fach=ofen", &[v1]),
+                ("rt=Arbeit", &[v1]),
+                ("sg=1080", &[v4]),
+                (
+                    "since=2023-01-01T00:00:00Z&until=2025-01-01T00:00:00Z&p=BY",
+                    &[v3],
+                ),
+                ("since=2025-01-01T00:00:00Z", &[]),
+                ("person=&org=&fach=&wp=20", &[v1, v3, v4]),
+            ],
+            id,
+        )
+        .await;
 
         drop(client);
         let mut server = Arc::into_inner(server);

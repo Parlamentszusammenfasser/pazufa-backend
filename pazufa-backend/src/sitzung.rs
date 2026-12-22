@@ -120,52 +120,50 @@ async fn sid_put(
     tags = ["Sitzung", "Unauthorisiert"],
     params(
         params::SGetQueryParams,
+        params::PaginationQueryParams,
         params::IfModSince,
-        params::ExpandQueryParam,
+        params::RepresentationQueryParams,
     ),
     responses(ListingGetResponse<models::Sitzung>)
 )]
 async fn s_get(
     headers: HeaderMap,
-    Query(query_params): Query<params::SGetQueryParams>,
-    Query(expand): Query<params::ExpandQueryParam>,
+    Query(filters): Query<params::SGetQueryParams>,
+    Query(paginate): Query<params::PaginationQueryParams>,
+    Query(repr): Query<params::RepresentationQueryParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> ListingGetResponse<models::Sitzung> {
     async fn inner(
         server: &PazufaServer,
-        header_params: &params::IfModSince,
-        query_params: &params::SGetQueryParams,
+        header_params: params::IfModSince,
+        filters: params::SGetQueryParams,
+        paginate: params::PaginationQueryParams,
         expand: bool,
     ) -> anyhow::Result<ListingGetResponse<models::Sitzung>> {
-        let Some(range) = find_applicable_date_range(
-            None,
-            None,
-            None,
-            query_params.since,
-            query_params.until,
-            None,
-        ) else {
+        let Some(range) =
+            find_applicable_date_range(None, None, None, filters.since, filters.until, None)
+        else {
             debug!(
                 "Parameters were chosen such that the request is unsatisfiable: {:?}, ims={:?}",
-                query_params, header_params.if_modified_since
+                filters, header_params.if_modified_since
             );
             return Ok(ListingGetResponse::BadReq);
         };
         let params = retrieve::SitzungFilterParameters {
-            ord: query_params.order,
-            gremium_like: query_params.gr.clone(),
-            parlament: query_params.p,
+            ord: paginate.order,
+            gremium_like: filters.gr,
+            parlament: filters.p,
             if_mod_since: header_params.if_modified_since,
-            wp: query_params.wp,
+            wp: filters.wp,
             since: range.since,
             until: range.until,
-            vgid: query_params.vgid,
+            vgid: filters.vgid,
         };
         let mut tx = server.sqlx_db.begin().await?;
         Ok(get_sitzung_by_parameter(
             params,
-            query_params.page,
-            query_params.per_page,
+            paginate.page,
+            paginate.per_page,
             expand,
             "/api/v2/sitzung",
             &mut tx,
@@ -183,17 +181,12 @@ async fn s_get(
         }
     };
 
-    inner(
-        api_impl.as_ref(),
-        &ims,
-        &query_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("{e}");
-        ListingGetResponse::Error(e.to_string())
-    })
+    inner(api_impl.as_ref(), ims, filters, paginate, repr.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("{e}");
+            ListingGetResponse::Error(e.to_string())
+        })
 }
 
 #[tracing::instrument(skip_all)]
@@ -205,13 +198,13 @@ async fn s_get(
     params(
         params::ApiIdPathParam,
         params::IfModSince,
-        params::ExpandQueryParam,
+        params::RepresentationQueryParams,
     ),
     responses(GetSingleResponse<models::Sitzung>)
 )]
 async fn s_get_by_id(
     headers: HeaderMap,
-    Query(expand): Query<params::ExpandQueryParam>,
+    Query(repr): Query<params::RepresentationQueryParams>,
     Path(path_params): Path<params::ApiIdPathParam>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> GetSingleResponse<models::Sitzung> {
@@ -225,17 +218,12 @@ async fn s_get_by_id(
         }
     };
 
-    libsitz::s_get_by_id(
-        api_impl.as_ref(),
-        &ims,
-        &path_params,
-        expand.expand.unwrap_or(false),
-    )
-    .await
-    .unwrap_or_else(|e| {
-        warn!("{e}");
-        GetSingleResponse::Error(e.to_string())
-    })
+    libsitz::s_get_by_id(api_impl.as_ref(), &ims, &path_params, repr.expand)
+        .await
+        .unwrap_or_else(|e| {
+            warn!("{e}");
+            GetSingleResponse::Error(e.to_string())
+        })
 }
 
 #[cfg(test)]
@@ -409,6 +397,10 @@ mod test {
         assert_eq!(rsp.json::<Vec<models::Sitzung>>().len(), 2);
         let rsp = client.get("/api/v2/sitzung?gr=gibtsnicht", &[]).await;
         assert_eq!(rsp.status, 204, "{rsp:?}");
+        // an empty committee filter is ignored
+        let rsp = client.get("/api/v2/sitzung?gr=&p=BT", &[]).await;
+        assert_eq!(rsp.status, 200, "{rsp:?}");
+        assert_eq!(rsp.json::<Vec<models::Sitzung>>().len(), 2);
 
         // unknown vorgang
         let rsp = client

@@ -92,17 +92,19 @@ async fn enum_put(
     description = "Retrieves values from a specified enumeration type. Returns a list of valid values that can be used in other API operations, optionally filtered by a substring.",
     tags = ["Miscellaneous", "Unauthorisiert"],
     params(
-        params::EnumGetQueryParams,
+        params::EnumQueryFilters,
+        params::PaginationQueryParams,
         params::EnumPathParams
         ),
     responses(ListingGetResponse<String>)
 )]
 async fn enum_get(
     Path(path_params): Path<params::EnumPathParams>,
-    Query(query_params): Query<params::EnumGetQueryParams>,
+    Query(filters): Query<params::EnumQueryFilters>,
+    Query(paginate): Query<params::PaginationQueryParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> ListingGetResponse<String> {
-    libmisc::enum_get(api_impl.as_ref(), &path_params, &query_params)
+    libmisc::enum_get(api_impl.as_ref(), &path_params, &filters, &paginate)
         .await
         .unwrap_or_else(|e| {
             warn!("{e}");
@@ -112,7 +114,9 @@ async fn enum_get(
 
 #[cfg(test)]
 mod test {
-    use crate::testing::{TestSetup, authtesting};
+    use crate::testing::{
+        TestClient, TestSetup, assert_filters, assert_paging_and_order, authtesting, seed_objects,
+    };
     use pazufa_models::APIScope;
     use pazufa_models::{self as models, params};
     use std::sync::Arc;
@@ -173,6 +177,46 @@ mod test {
         )
         .await;
 
+        let mut server = Arc::into_inner(server);
+        scenario.server = server.take();
+        scenario.teardown().await;
+    }
+
+    #[tokio::test]
+    async fn test_enum_get_paging_order_filters() {
+        let mut scenario = TestSetup::new("test_enum_get_paging_order_filters").await;
+        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
+        let client = TestClient::new(Arc::clone(&server)).await;
+
+        let words = ["testwort-apfel", "testwort-birne", "testwort-citrus"];
+        let base = "/api/v2/enumeration/schlagworte";
+        seed_objects(&client, &server, base, &words).await;
+        let id = |w: &String| w.clone();
+
+        // the filter isolates the seeded values from those created by the migrations
+        assert_paging_and_order(&client, &format!("{base}?contains=testwort"), &words, id).await;
+        assert_filters(
+            &client,
+            base,
+            &[
+                ("contains=TESTWORT-B", &["testwort-birne"][..]),
+                ("contains=gibtsnicht", &[]),
+            ],
+            id,
+        )
+        .await;
+        // an empty filter is ignored
+        let rsp = client
+            .get(&format!("{base}?contains=&per_page=256"), &[])
+            .await;
+        assert!(
+            words
+                .iter()
+                .all(|w| rsp.json::<Vec<String>>().contains(&(*w).to_owned())),
+            "{rsp:?}"
+        );
+
+        drop(client);
         let mut server = Arc::into_inner(server);
         scenario.server = server.take();
         scenario.teardown().await;
