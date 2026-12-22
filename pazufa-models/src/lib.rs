@@ -20,6 +20,7 @@ mod generate;
 mod arbitrary;
 pub mod auth;
 mod constraint;
+pub mod convention;
 mod deserialization;
 pub mod dokument;
 pub mod enumerations;
@@ -32,6 +33,7 @@ pub mod tracks;
 pub mod vorgang;
 
 pub use auth::{APIKey, APIKeyGenerator, APIKeyMetadata, HashAlgorithm, KeyTag};
+pub use convention::IntoConventional;
 pub use dokument::{
     Dokument, DokumentHash, DokumentOrApiId, FTMDokumentPages, HashWrapper, ZusammenfassungWrapper,
     Zusammenfassungstupel,

@@ -1,9 +1,9 @@
 use crate::Config;
-use crate::normalize::es_document;
 use anyhow::Result;
 use elasticsearch::http::response::Response;
 use elasticsearch::{BulkOperation, BulkOperations, BulkParts, Elasticsearch};
 use pazufa_backend_lib::db::retrieve;
+use pazufa_models::IntoConventional;
 use serde::Serialize;
 use sqlx::{PgPool, PgTransaction};
 use std::sync::Arc;
@@ -64,9 +64,8 @@ async fn send_batches<B: Serialize, T: Into<BulkOperation<B>>>(
     Ok(())
 }
 
-/// A bulk request answers 200 even when single operations fail; those only
-/// show up per item in the body. They are logged, not raised: one bad
-/// document must not stop the sync of the others.
+/// A bulk request answers 200 even when single items fail; their errors are
+/// only in the body. Logged, not raised, so the rest of the batch still syncs.
 fn log_rejected_items(index_name: &str, body: &serde_json::Value) {
     if body["errors"] != true {
         return;
@@ -115,15 +114,15 @@ pub async fn sync_vorgang(
                     ta,
                 )
                 .await?;
-                vector
+                Ok(vector
                     .into_iter()
                     .map(|vorgang| {
                         let api_id = vorgang.api_id;
-                        Ok(BulkOperation::index(es_document(&vorgang)?)
+                        BulkOperation::index(vorgang.into_conventional())
                             .id(api_id)
-                            .into())
+                            .into()
                     })
-                    .collect()
+                    .collect())
             },
         ));
         let vdelh = tokio::spawn(fetch_loop(
@@ -176,16 +175,17 @@ pub async fn sync_sitzung(
                     ta,
                 )
                 .await?;
-                vector
+                Ok(vector
                     .into_iter()
                     .filter_map(|sitzung| {
                         let api_id = sitzung.api_id?;
                         Some(
-                            es_document(&sitzung)
-                                .map(|doc| BulkOperation::index(doc).id(api_id).into()),
+                            BulkOperation::index(sitzung.into_conventional())
+                                .id(api_id)
+                                .into(),
                         )
                     })
-                    .collect()
+                    .collect())
             },
         ));
         let vdelh = tokio::spawn(fetch_loop(
@@ -237,16 +237,17 @@ pub async fn sync_dokument(
                     ta,
                 )
                 .await?;
-                vector
+                Ok(vector
                     .into_iter()
                     .filter_map(|dokument| {
                         let api_id = dokument.api_id?;
                         Some(
-                            es_document(&dokument)
-                                .map(|doc| BulkOperation::index(doc).id(api_id).into()),
+                            BulkOperation::index(dokument.into_conventional())
+                                .id(api_id)
+                                .into(),
                         )
                     })
-                    .collect()
+                    .collect())
             },
         ));
         let vdelh = tokio::spawn(fetch_loop(
