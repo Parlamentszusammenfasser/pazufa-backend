@@ -4,7 +4,7 @@ use elasticsearch::http::response::Response;
 use elasticsearch::{BulkOperation, BulkOperations, BulkParts, Elasticsearch};
 use pazufa_backend_lib::db::retrieve;
 use pazufa_models::IntoConventional;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, PgTransaction};
 use std::sync::Arc;
 use tokio::sync::mpsc::Receiver;
@@ -46,47 +46,70 @@ async fn send_batches<B: Serialize, T: Into<BulkOperation<B>>>(
         for op in ops {
             bulk_operations.push(op)?;
         }
-        let response = match es_client
+        let response = es_client
             .bulk(bulk_parts.clone())
             .body(vec![bulk_operations])
             .send()
             .await
             .and_then(Response::error_for_status_code)
-        {
-            Ok(response) => response,
-            Err(e) => {
-                warn!("Failed to send to elasticsearch: {e}");
-                return Err(e.into());
-            }
-        };
-        log_rejected_items(&index_name, &response.json().await?);
+            .inspect_err(|e| warn!("Failed to send to elasticsearch: {e}"))?;
+        log_rejected_items(&index_name, response).await?;
     }
     Ok(())
 }
 
 /// A bulk request answers 200 even when single items fail; their errors are
 /// only in the body. Logged, not raised, so the rest of the batch still syncs.
-fn log_rejected_items(index_name: &str, body: &serde_json::Value) {
-    if body["errors"] != true {
-        return;
+/// See <https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-bulk.html#bulk-api-response-body>
+async fn log_rejected_items(index_name: &str, response: Response) -> Result<()> {
+    #[derive(Deserialize)]
+    struct BulkResponse {
+        errors: bool,
+        items: Vec<BulkItem>,
     }
-    let items = body["items"].as_array().map_or(&[][..], Vec::as_slice);
-    for item in items
-        .iter()
-        .filter_map(|item| item.as_object()?.values().next())
-    {
-        let Some(error) = item.get("error") else {
-            continue;
-        };
-        let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
-        warn!(
-            "Elasticsearch rejected {} in {index_name} ({}): {}: {}",
-            text(&item["_id"]),
-            item["status"],
-            text(&error["type"]),
-            text(&error["reason"])
-        );
+    #[derive(Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    enum BulkItem {
+        Index(ItemResult),
+        Create(ItemResult),
+        Update(ItemResult),
+        Delete(ItemResult),
     }
+    #[derive(Deserialize)]
+    struct ItemResult {
+        #[serde(rename = "_id")]
+        id: String,
+        status: u16,
+        error: Option<ItemError>,
+    }
+    #[derive(Deserialize)]
+    struct ItemError {
+        #[serde(rename = "type")]
+        kind: String,
+        /// Left out by Elasticsearch when the error has no message.
+        reason: Option<String>,
+    }
+
+    let body: BulkResponse = response.json().await?;
+    if !body.errors {
+        return Ok(());
+    }
+    for item in body.items {
+        let (BulkItem::Index(item)
+        | BulkItem::Create(item)
+        | BulkItem::Update(item)
+        | BulkItem::Delete(item)) = item;
+        if let Some(error) = item.error {
+            warn!(
+                "Elasticsearch rejected {} in {index_name} ({}): {}: {}",
+                item.id,
+                item.status,
+                error.kind,
+                error.reason.as_deref().unwrap_or("no reason given")
+            );
+        }
+    }
+    Ok(())
 }
 
 pub async fn sync_vorgang(

@@ -735,7 +735,6 @@ dependencies = [
  "pazufa-backend-lib",
  "pazufa-models",
  "serde",
- "serde_json",
  "sqlx",
  "tokio",
  "tracing",
