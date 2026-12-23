@@ -31,24 +31,6 @@ COPY ./pazufa-backend /pazufa-backend
 COPY ./pazufa-models /pazufa-models
 COPY ./elastic-companion /elastic-companion
 
-# SPEC: openapi.yml is the same for every platform, so it is generated once from a
-# native (host-arch) debug build instead of running the cross-compiled binary.
-# Nothing here depends on TARGETARCH, so multi-platform builds share this stage.
-FROM base AS spec
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends jq yq \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=sources / ./
-
-# .git is only needed by pazufa-backend-lib/build.rs (`git rev-parse HEAD`)
-RUN --mount=type=bind,source=.git,target=.git \
-    nice cargo build --locked --bin pazufa-backend \
-    && target/debug/pazufa-backend --dump-spec > /tmp/openapi.json \
-    && jq -S "." /tmp/openapi.json | yq -y > /openapi.yml \
-    && test -s /openapi.yml
-
 # BUILDER: cross-compiles the release binaries for TARGETARCH on the build host,
 # so multi-platform builds never run under QEMU emulation.
 FROM base AS builder
@@ -114,8 +96,6 @@ RUN --mount=type=bind,source=.git,target=.git \
        $(printf '%s\n' $RELEASE_ARTIFACTS | sort -u | sed 's/^/--bin /') \
     && for bin in $RELEASE_ARTIFACTS; do cp "target/$RUST_TARGET/release/$bin" /artifacts/; done
 
-COPY --from=spec /openapi.yml /artifacts/openapi.yml
-
 # PAZUFA BACKEND RUNNER
 # distroless/cc ships glibc, libgcc_s, libssl3 and CA certificates; no shell, no package manager
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS pazufa-backend-runner
@@ -123,14 +103,13 @@ FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57
 LABEL org.opencontainers.image.authors="Benedikt Schäfer" \
       org.opencontainers.image.description="Backend for the PaZuFa"
 # backend-label
-LABEL org.opencontainers.image.version="0.3.7"
+LABEL org.opencontainers.image.version="1.0.0"
 
 ENV RUST_LOG=warn,pazufa_backend=info \
     PAZUFA_PORT=8080 \
     PAZUFA_ERROR_LOG=/var/log/pazufa-backend/error.log
 
 COPY --from=builder /rootfs/backend/ /
-COPY --from=builder --chmod=0444 /artifacts/openapi.yml /artifacts/tracks.toml /app/
 COPY --from=builder --chmod=0555 /artifacts/pazufa-backend /app/
 
 WORKDIR /app

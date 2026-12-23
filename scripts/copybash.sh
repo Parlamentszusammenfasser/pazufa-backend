@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-IMAGE="pazufa/release-binaries:0.3.7"
+IMAGE="pazufa/release-binaries:1.0.0"
 ARTIFACTS=("elastic-companion" "pazufa-backend" "prefixmatch" "validate-vorgang")
 PLATFORMS=("amd64" "arm64")
 

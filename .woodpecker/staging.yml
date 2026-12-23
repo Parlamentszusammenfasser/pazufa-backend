@@ -21,7 +21,6 @@ steps:
       - exit 1
   - name: prebuild-cache
     image: docker.io/woodpeckerci/plugin-docker-buildx:6
-    depends_on: [check-tags]
     settings:
       repo: pazufa/backend
       dockerfile: docker/Dockerfile
@@ -38,8 +37,6 @@ steps:
       username: pazufa
       password:
         from_secret: pazufa-docker-pass
-    when: 
-      path: [elastic-companion/Cargo.toml, pazufa-backend/Cargo.toml]
 
   - name: build-dry-run-pb
     image: docker.io/woodpeckerci/plugin-docker-buildx:6
@@ -52,14 +49,13 @@ steps:
       platforms:
         - linux/amd64
         - linux/arm64
-      dry_run: true
+      tag: 
+        - staging
       cache_images:
         - *build_cache
       username: pazufa
       password:
         from_secret: pazufa-docker-pass
-    when: 
-      path: [pazufa-backend/Cargo.toml]
 
   - name: build-dry-run-ec
     image: docker.io/woodpeckerci/plugin-docker-buildx:6
@@ -72,7 +68,8 @@ steps:
       platforms:
         - linux/amd64
         - linux/arm64
-      dry_run: true
+      tag: 
+        - staging
       build_args:
         - SWAGGER_UI: *swagger_ui_download_url
       cache_images:
@@ -80,5 +77,3 @@ steps:
       username: pazufa
       password:
         from_secret: pazufa-docker-pass
-    when: 
-      path: [elastic-companion/Cargo.toml]

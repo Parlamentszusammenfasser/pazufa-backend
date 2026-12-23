@@ -2,7 +2,7 @@
 # these are used in various locations throughout the project
 [version]
 # this versions pazufa-backend-lib as well as pazufa-backend
-backend="0.3.7"
+backend="1.0.0"
 elastic-companion="0.2.0"
 
 test-dockerfile="1.5.0"
