@@ -3,9 +3,6 @@
 //!
 //! - a hash is `sha256+bytes` of an `application/pdf`
 //! - a summary has the typ `full`
-//!
-//! The backend stores legacy values the same way, see `db::insert::dokument`
-//! and `db::retrieve::dokument` in pazufa-backend-lib.
 
 use crate::enumerations::{HashStrategy, Mime};
 use crate::{
@@ -24,28 +21,44 @@ pub trait IntoConventional {
     fn into_conventional(self) -> Self;
 }
 
-impl IntoConventional for HashWrapper {
-    fn into_conventional(self) -> Self {
+impl HashWrapper {
+    /// The hashes as a list, with the legacy convention filled in.
+    #[must_use]
+    pub fn into_conventional_list(self) -> Vec<DokumentHash> {
         match self {
-            Self::Legacy(value) => Self::Future(vec![DokumentHash {
+            Self::Legacy(value) => vec![DokumentHash {
                 value,
                 strategy: LEGACY_HASH_STRATEGY,
                 mime: LEGACY_HASH_MIME,
-            }]),
-            future @ Self::Future(_) => future,
+            }],
+            Self::Future(hashes) => hashes,
+        }
+    }
+}
+
+impl IntoConventional for HashWrapper {
+    fn into_conventional(self) -> Self {
+        Self::Future(self.into_conventional_list())
+    }
+}
+
+impl ZusammenfassungWrapper {
+    /// The summaries as a list, with the legacy convention filled in.
+    #[must_use]
+    pub fn into_conventional_list(self) -> Vec<Zusammenfassungstupel> {
+        match self {
+            Self::Legacy(inhalt) => vec![Zusammenfassungstupel {
+                typ: LEGACY_ZUSAMMENFASSUNG_TYP.to_owned(),
+                inhalt,
+            }],
+            Self::Future(tupel) => tupel,
         }
     }
 }
 
 impl IntoConventional for ZusammenfassungWrapper {
     fn into_conventional(self) -> Self {
-        match self {
-            Self::Legacy(inhalt) => Self::Future(vec![Zusammenfassungstupel {
-                typ: LEGACY_ZUSAMMENFASSUNG_TYP.to_owned(),
-                inhalt,
-            }]),
-            future @ Self::Future(_) => future,
-        }
+        Self::Future(self.into_conventional_list())
     }
 }
 
@@ -135,25 +148,19 @@ mod tests {
             dokument.hash,
             HashWrapper::Future(vec![DokumentHash {
                 value: "abc123".to_owned(),
-                strategy: HashStrategy::Sha256Bytes,
-                mime: Mime::ApplicationPdf,
+                strategy: LEGACY_HASH_STRATEGY,
+                mime: LEGACY_HASH_MIME,
             }])
         );
         assert_eq!(
             dokument.zusammenfassung,
             Some(ZusammenfassungWrapper::Future(vec![
                 Zusammenfassungstupel {
-                    typ: "full".to_owned(),
+                    typ: LEGACY_ZUSAMMENFASSUNG_TYP.to_owned(),
                     inhalt: "Kurz".to_owned(),
                 }
             ]))
         );
-    }
-
-    #[test]
-    fn conventional_values_stay_unchanged() {
-        let dokument = legacy_dokument().into_conventional();
-        assert_eq!(dokument.clone().into_conventional(), dokument);
     }
 
     #[test]

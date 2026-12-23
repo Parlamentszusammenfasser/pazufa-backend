@@ -1,6 +1,9 @@
 use crate::api::PaginationResponsePart;
 use crate::error::{DataValidationError, PazufaError, Result};
 use pazufa_models as models;
+use pazufa_models::convention::{
+    LEGACY_HASH_MIME, LEGACY_HASH_STRATEGY, LEGACY_ZUSAMMENFASSUNG_TYP,
+};
 use pazufa_models::dokument::{
     DokumentHash, HashWrapper, ZusammenfassungWrapper, Zusammenfassungstupel,
 };
@@ -39,8 +42,8 @@ pub async fn hashes_of_dok(id: i32, executor: &mut sqlx::PgTransaction<'_>) -> R
         );
         return Ok(HashWrapper::Future(vec![]));
     } else if recs.len() == 1
-        && recs[0].strat == "sha256+bytes"
-        && recs[0].mime == "application/pdf"
+        && recs[0].strat == LEGACY_HASH_STRATEGY.to_string()
+        && recs[0].mime == LEGACY_HASH_MIME.to_string()
     {
         return Ok(HashWrapper::Legacy(recs[0].hash.clone()));
     }
@@ -87,7 +90,7 @@ pub async fn zusammenfassungen_of_dok(
     .await?;
     if recs.is_empty() {
         return Ok(None);
-    } else if recs.len() == 1 && recs[0].typ == "full" {
+    } else if recs.len() == 1 && recs[0].typ == LEGACY_ZUSAMMENFASSUNG_TYP {
         return Ok(Some(ZusammenfassungWrapper::Legacy(recs[0].inhalt.clone())));
     }
     let mut tuples = vec![];

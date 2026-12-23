@@ -3,7 +3,6 @@ use crate::db::retrieve;
 use crate::error::DataValidationError;
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
-use pazufa_models::enumerations::HashStrategy;
 #[cfg(feature = "track-validation")]
 use std::collections::BTreeSet;
 use std::string::ToString;
@@ -261,17 +260,9 @@ pub(crate) async fn dokument_merge_candidates(
 ) -> Result<MatchState<i32>> {
     let mut hash_values: Vec<String> = vec![];
     let mut hash_types: Vec<String> = vec![];
-    match &model.hash {
-        models::dokument::HashWrapper::Legacy(h) => {
-            hash_values.push(h.clone());
-            hash_types.push(HashStrategy::Sha256Bytes.to_string());
-        }
-        models::dokument::HashWrapper::Future(hashes) => {
-            for ht in hashes {
-                hash_values.push(ht.value.clone());
-                hash_types.push(ht.strategy.to_string());
-            }
-        }
+    for ht in model.hash.clone().into_conventional_list() {
+        hash_values.push(ht.value);
+        hash_types.push(ht.strategy.to_string());
     }
     let dids = sqlx::query_scalar!(
         "SELECT d.id FROM dokument d

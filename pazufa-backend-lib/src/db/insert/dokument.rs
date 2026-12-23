@@ -3,7 +3,6 @@ use crate::db::gen_identifier;
 use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
-use pazufa_models::enumerations::{HashStrategy, Mime};
 use sqlx::PgTransaction;
 use tracing::info;
 use uuid::Uuid;
@@ -16,19 +15,10 @@ async fn insert_hashes_of_dok(
     let mut v_hashstrats: Vec<String> = vec![];
     let mut v_hashvalues: Vec<String> = vec![];
     let mut v_hash_mimes: Vec<String> = vec![];
-    match hash {
-        models::HashWrapper::Legacy(h) => {
-            v_hashstrats.push(HashStrategy::Sha256Bytes.to_string());
-            v_hashvalues.push(h.clone());
-            v_hash_mimes.push(Mime::ApplicationPdf.to_string());
-        }
-        models::HashWrapper::Future(hvec) => {
-            for h in hvec {
-                v_hashvalues.push(h.value.clone());
-                v_hashstrats.push(h.strategy.to_string());
-                v_hash_mimes.push(h.mime.to_string());
-            }
-        }
+    for h in hash.clone().into_conventional_list() {
+        v_hashvalues.push(h.value);
+        v_hashstrats.push(h.strategy.to_string());
+        v_hash_mimes.push(h.mime.to_string());
     }
     sqlx::query!(
         "INSERT INTO dok_hashes(dok_id, hash_strat_id, value, mime_id) 
@@ -57,17 +47,9 @@ async fn insert_zusammenfassung_of_dok(
 ) -> Result<()> {
     let mut v_zftypes: Vec<String> = vec![];
     let mut v_zfvalue: Vec<String> = vec![];
-    match zusammenfassung {
-        models::ZusammenfassungWrapper::Legacy(h) => {
-            v_zftypes.push("full".to_string());
-            v_zfvalue.push(h.clone());
-        }
-        models::ZusammenfassungWrapper::Future(hvec) => {
-            for h in hvec {
-                v_zftypes.push(h.typ.clone());
-                v_zfvalue.push(h.inhalt.clone());
-            }
-        }
+    for h in zusammenfassung.clone().into_conventional_list() {
+        v_zftypes.push(h.typ);
+        v_zfvalue.push(h.inhalt);
     }
     sqlx::query!(
         "INSERT INTO zusammenf_typ (value) 

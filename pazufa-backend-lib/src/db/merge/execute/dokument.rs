@@ -6,7 +6,6 @@ use crate::error::DataValidationError;
 use crate::utils::notify::notify_ambiguous_match;
 use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use crate::{PazufaServer, Result};
-use pazufa_models::enumerations::{HashStrategy, Mime};
 use pazufa_models::{self as models, RoundTimestamp};
 use tracing::{debug, info};
 use uuid::Uuid;
@@ -19,19 +18,10 @@ async fn merge_hashes_of_dok(
     let mut hash_values: Vec<String> = vec![];
     let mut hash_types: Vec<String> = vec![];
     let mut hash_mimes: Vec<String> = vec![];
-    match hash {
-        models::dokument::HashWrapper::Legacy(h) => {
-            hash_values.push(h.clone());
-            hash_types.push(HashStrategy::Sha256Bytes.to_string());
-            hash_mimes.push(Mime::ApplicationPdf.to_string());
-        }
-        models::dokument::HashWrapper::Future(hashes) => {
-            for ht in hashes {
-                hash_values.push(ht.value.clone());
-                hash_types.push(ht.strategy.to_string());
-                hash_mimes.push(ht.mime.to_string());
-            }
-        }
+    for ht in hash.clone().into_conventional_list() {
+        hash_values.push(ht.value);
+        hash_types.push(ht.strategy.to_string());
+        hash_mimes.push(ht.mime.to_string());
     }
     sqlx::query!(
         "INSERT INTO dok_hashes(dok_id, hash_strat_id, value, mime_id)
@@ -64,17 +54,9 @@ async fn merge_zusammenfassung_of_dok(
 ) -> Result<()> {
     let mut zf_values: Vec<String> = vec![];
     let mut zf_types: Vec<String> = vec![];
-    match &zusammenfassung {
-        models::dokument::ZusammenfassungWrapper::Legacy(zf) => {
-            zf_values.push(zf.clone());
-            zf_types.push("full".to_string());
-        }
-        models::dokument::ZusammenfassungWrapper::Future(zfs) => {
-            for zf in zfs {
-                zf_values.push(zf.inhalt.clone());
-                zf_types.push(zf.typ.clone());
-            }
-        }
+    for zf in zusammenfassung.clone().into_conventional_list() {
+        zf_values.push(zf.inhalt);
+        zf_types.push(zf.typ);
     }
     sqlx::query!(
         "INSERT INTO zusammenf_typ (value) 
