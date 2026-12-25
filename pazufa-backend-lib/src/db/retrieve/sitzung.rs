@@ -164,14 +164,36 @@ pub async fn sitzung_by_id(
     .fetch_all(&mut **tx)
     .await?;
 
-    let dokumente = sqlx::query!(
-        "SELECT api_id from rel_sitzung_doks rsd
-        INNER JOIN dokument d ON d.id = rsd.did WHERE rsd.sid = $1",
-        id
-    )
-    .map(|r| models::DokumentOrApiId::ApiId(r.api_id))
-    .fetch_all(&mut **tx)
-    .await?;
+    let dokumente = if expand {
+        let doks = sqlx::query_scalar!(
+            "SELECT d.id FROM rel_sitzung_doks rsd
+	        INNER JOIN dokument d ON d.id = rsd.did
+	        WHERE rsd.sid = $1
+	        ORDER BY d.id ASC",
+            id
+        )
+        .fetch_all(&mut **tx)
+        .await?;
+        let mut final_doks = vec![];
+        for d in doks {
+            final_doks.push(models::DokumentOrApiId::Dokument(Box::new(
+                dokument_by_id(d, &mut *tx).await?,
+            )));
+        }
+        final_doks
+    } else {
+        sqlx::query!(
+            "SELECT d.api_id FROM rel_sitzung_doks rsd
+	        INNER JOIN dokument d ON d.id = rsd.did
+	        WHERE rsd.sid = $1
+	        ORDER BY d.id ASC",
+            id
+        )
+        .map(|r| models::DokumentOrApiId::ApiId(r.api_id))
+        .fetch_all(&mut **tx)
+        .await?
+    };
+
     Ok(models::Sitzung {
         api_id: Some(scaffold.api_id),
         touched_by: vec![],
@@ -281,4 +303,53 @@ ORDER BY
     }
 
     Ok((prp, vector))
+}
+
+#[cfg(test)]
+mod test {
+    use crate::utils::testing::{TestSetup, generate};
+
+    #[tokio::test]
+    async fn sitzung_by_id_respects_expand() -> crate::Result<()> {
+        let scenario = TestSetup::new("sitzung_by_id_respects_expand").await;
+        let sitzung = generate::default_sitzung();
+        let mut tx = scenario.server.sqlx_db.begin().await?;
+        let s_id = crate::db::insert::insert_sitzung(
+            &sitzung,
+            uuid::Uuid::nil(),
+            1,
+            &mut tx,
+            &scenario.server,
+        )
+        .await?;
+
+        let sitz = super::sitzung_by_id(s_id, false, &mut tx).await?;
+        assert!(
+            sitz.dokumente
+                .iter()
+                .all(|d| matches!(*d, pazufa_models::DokumentOrApiId::ApiId(_)))
+        );
+
+        assert!(
+            sitz.tops
+                .iter()
+                .flat_map(|top| top.dokumente.iter())
+                .all(|d| matches!(*d, pazufa_models::DokumentOrApiId::ApiId(_)))
+        );
+        let sitz = super::sitzung_by_id(s_id, true, &mut tx).await?;
+        assert!(
+            sitz.dokumente
+                .iter()
+                .all(|d| matches!(*d, pazufa_models::DokumentOrApiId::Dokument(_)))
+        );
+        assert!(
+            sitz.tops
+                .iter()
+                .flat_map(|top| top.dokumente.iter())
+                .all(|d| matches!(*d, pazufa_models::DokumentOrApiId::Dokument(_)))
+        );
+
+        scenario.teardown().await;
+        Ok(())
+    }
 }

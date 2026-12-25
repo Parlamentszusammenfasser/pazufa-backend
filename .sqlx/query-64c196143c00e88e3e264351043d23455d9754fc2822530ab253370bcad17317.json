@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id FROM rel_sitzung_doks rsd\n\t        INNER JOIN dokument d ON d.id = rsd.did\n\t        WHERE rsd.sid = $1\n\t        ORDER BY d.id ASC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "dokument",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "64c196143c00e88e3e264351043d23455d9754fc2822530ab253370bcad17317"
+}
