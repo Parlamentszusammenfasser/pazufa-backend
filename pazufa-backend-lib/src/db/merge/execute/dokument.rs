@@ -18,7 +18,7 @@ async fn merge_hashes_of_dok(
     let mut hash_values: Vec<String> = vec![];
     let mut hash_types: Vec<String> = vec![];
     let mut hash_mimes: Vec<String> = vec![];
-    for ht in hash.clone().into_conventional_list() {
+    for ht in hash.clone().into_future_list() {
         hash_values.push(ht.value);
         hash_types.push(ht.strategy.to_string());
         hash_mimes.push(ht.mime.to_string());
@@ -54,7 +54,7 @@ async fn merge_zusammenfassung_of_dok(
 ) -> Result<()> {
     let mut zf_values: Vec<String> = vec![];
     let mut zf_types: Vec<String> = vec![];
-    for zf in zusammenfassung.clone().into_conventional_list() {
+    for zf in zusammenfassung.clone().into_future_list() {
         zf_values.push(zf.inhalt);
         zf_types.push(zf.typ);
     }

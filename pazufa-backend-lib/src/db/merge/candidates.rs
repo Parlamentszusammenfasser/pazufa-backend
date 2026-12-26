@@ -260,7 +260,7 @@ pub(crate) async fn dokument_merge_candidates(
 ) -> Result<MatchState<i32>> {
     let mut hash_values: Vec<String> = vec![];
     let mut hash_types: Vec<String> = vec![];
-    for ht in model.hash.clone().into_conventional_list() {
+    for ht in model.hash.clone().into_future_list() {
         hash_values.push(ht.value);
         hash_types.push(ht.strategy.to_string());
     }

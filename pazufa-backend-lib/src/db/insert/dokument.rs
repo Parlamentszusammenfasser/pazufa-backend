@@ -15,7 +15,7 @@ async fn insert_hashes_of_dok(
     let mut v_hashstrats: Vec<String> = vec![];
     let mut v_hashvalues: Vec<String> = vec![];
     let mut v_hash_mimes: Vec<String> = vec![];
-    for h in hash.clone().into_conventional_list() {
+    for h in hash.clone().into_future_list() {
         v_hashvalues.push(h.value);
         v_hashstrats.push(h.strategy.to_string());
         v_hash_mimes.push(h.mime.to_string());
@@ -47,7 +47,7 @@ async fn insert_zusammenfassung_of_dok(
 ) -> Result<()> {
     let mut v_zftypes: Vec<String> = vec![];
     let mut v_zfvalue: Vec<String> = vec![];
-    for h in zusammenfassung.clone().into_conventional_list() {
+    for h in zusammenfassung.clone().into_future_list() {
         v_zftypes.push(h.typ);
         v_zfvalue.push(h.inhalt);
     }

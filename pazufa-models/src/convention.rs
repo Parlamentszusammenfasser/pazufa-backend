@@ -10,13 +10,13 @@ use crate::{
     ZusammenfassungWrapper, Zusammenfassungstupel,
 };
 
-pub const LEGACY_ZUSAMMENFASSUNG_TYP: &str = "full";
-pub const LEGACY_HASH_STRATEGY: HashStrategy = HashStrategy::Sha256Bytes;
-pub const LEGACY_HASH_MIME: Mime = Mime::ApplicationPdf;
-
 /// Maps every legacy value in an object, including embedded documents, to its
 /// conventional shape.
 pub trait IntoConventional {
+    const LEGACY_ZUSAMMENFASSUNG_TYP: &'static str = "full";
+    const LEGACY_HASH_STRATEGY: HashStrategy = HashStrategy::Sha256Bytes;
+    const LEGACY_HASH_MIME: Mime = Mime::ApplicationPdf;
+
     #[must_use]
     fn into_conventional(self) -> Self;
 }
@@ -24,12 +24,12 @@ pub trait IntoConventional {
 impl HashWrapper {
     /// The hashes as a list, with the legacy convention filled in.
     #[must_use]
-    pub fn into_conventional_list(self) -> Vec<DokumentHash> {
+    pub fn into_future_list(self) -> Vec<DokumentHash> {
         match self {
             Self::Legacy(value) => vec![DokumentHash {
                 value,
-                strategy: LEGACY_HASH_STRATEGY,
-                mime: LEGACY_HASH_MIME,
+                strategy: Self::LEGACY_HASH_STRATEGY,
+                mime: Self::LEGACY_HASH_MIME,
             }],
             Self::Future(hashes) => hashes,
         }
@@ -38,17 +38,17 @@ impl HashWrapper {
 
 impl IntoConventional for HashWrapper {
     fn into_conventional(self) -> Self {
-        Self::Future(self.into_conventional_list())
+        Self::Future(self.into_future_list())
     }
 }
 
 impl ZusammenfassungWrapper {
     /// The summaries as a list, with the legacy convention filled in.
     #[must_use]
-    pub fn into_conventional_list(self) -> Vec<Zusammenfassungstupel> {
+    pub fn into_future_list(self) -> Vec<Zusammenfassungstupel> {
         match self {
             Self::Legacy(inhalt) => vec![Zusammenfassungstupel {
-                typ: LEGACY_ZUSAMMENFASSUNG_TYP.to_owned(),
+                typ: Self::LEGACY_ZUSAMMENFASSUNG_TYP.to_owned(),
                 inhalt,
             }],
             Self::Future(tupel) => tupel,
@@ -58,7 +58,7 @@ impl ZusammenfassungWrapper {
 
 impl IntoConventional for ZusammenfassungWrapper {
     fn into_conventional(self) -> Self {
-        Self::Future(self.into_conventional_list())
+        Self::Future(self.into_future_list())
     }
 }
 
@@ -148,15 +148,15 @@ mod tests {
             dokument.hash,
             HashWrapper::Future(vec![DokumentHash {
                 value: "abc123".to_owned(),
-                strategy: LEGACY_HASH_STRATEGY,
-                mime: LEGACY_HASH_MIME,
+                strategy: HashWrapper::LEGACY_HASH_STRATEGY,
+                mime: HashWrapper::LEGACY_HASH_MIME,
             }])
         );
         assert_eq!(
             dokument.zusammenfassung,
             Some(ZusammenfassungWrapper::Future(vec![
                 Zusammenfassungstupel {
-                    typ: LEGACY_ZUSAMMENFASSUNG_TYP.to_owned(),
+                    typ: ZusammenfassungWrapper::LEGACY_ZUSAMMENFASSUNG_TYP.to_owned(),
                     inhalt: "Kurz".to_owned(),
                 }
             ]))

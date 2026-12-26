@@ -1,9 +1,7 @@
 use crate::api::PaginationResponsePart;
 use crate::error::{DataValidationError, PazufaError, Result};
 use pazufa_models as models;
-use pazufa_models::convention::{
-    LEGACY_HASH_MIME, LEGACY_HASH_STRATEGY, LEGACY_ZUSAMMENFASSUNG_TYP,
-};
+use pazufa_models::IntoConventional;
 use pazufa_models::dokument::{
     DokumentHash, HashWrapper, ZusammenfassungWrapper, Zusammenfassungstupel,
 };
@@ -41,11 +39,6 @@ pub async fn hashes_of_dok(id: i32, executor: &mut sqlx::PgTransaction<'_>) -> R
             "Bad database state detected: Document without hash was supplied at some point"
         );
         return Ok(HashWrapper::Future(vec![]));
-    } else if recs.len() == 1
-        && recs[0].strat == LEGACY_HASH_STRATEGY.to_string()
-        && recs[0].mime == LEGACY_HASH_MIME.to_string()
-    {
-        return Ok(HashWrapper::Legacy(recs[0].hash.clone()));
     }
     let mut tuples = vec![];
     for r in recs {
@@ -63,6 +56,12 @@ pub async fn hashes_of_dok(id: i32, executor: &mut sqlx::PgTransaction<'_>) -> R
             value: r.hash,
             mime,
         });
+    }
+    if let [hash] = tuples.as_slice()
+        && hash.strategy == HashWrapper::LEGACY_HASH_STRATEGY
+        && hash.mime == HashWrapper::LEGACY_HASH_MIME
+    {
+        return Ok(HashWrapper::Legacy(hash.value.clone()));
     }
     Ok(HashWrapper::Future(tuples))
 }
@@ -90,7 +89,7 @@ pub async fn zusammenfassungen_of_dok(
     .await?;
     if recs.is_empty() {
         return Ok(None);
-    } else if recs.len() == 1 && recs[0].typ == LEGACY_ZUSAMMENFASSUNG_TYP {
+    } else if recs.len() == 1 && recs[0].typ == ZusammenfassungWrapper::LEGACY_ZUSAMMENFASSUNG_TYP {
         return Ok(Some(ZusammenfassungWrapper::Legacy(recs[0].inhalt.clone())));
     }
     let mut tuples = vec![];
