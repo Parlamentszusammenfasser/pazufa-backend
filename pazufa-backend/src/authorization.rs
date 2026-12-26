@@ -8,7 +8,7 @@
 //! - the `middleware` function, which implements the rules of the table and is called for each
 //!   route before the handler
 //! - `apply_endpoint_policy` function which also reads the table and adds the correct scopes to
-//!   the openapi Operation (=path+method). This method is called once on startup in api_routes()
+//!   the openapi Operation (=path+method). This method is called once on startup in `api_routes()`
 //!   and never again.
 
 use anyhow::{Result, bail};
@@ -20,6 +20,7 @@ use axum::{
 };
 use pazufa_backend_lib::{PazufaServer, api::auth::Claims};
 use pazufa_models::APIScope;
+use pazufa_models::params::{HeaderParams, XAPIKey};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tracing::debug;
@@ -157,26 +158,37 @@ pub async fn middleware(
         Some(Access::Restricted(scopes)) => scopes,
         None if table.contains_path(matched_path.as_str()) => {
             debug!(
-                "Endpoint {} called with disallowed method {method}",
-                matched_path.as_str()
+                endpoint=%matched_path.as_str(),
+                method=%method,
+                "Endpoint called with disallowed method",
+
             );
             return StatusCode::METHOD_NOT_ALLOWED.into_response();
         }
         None => {
             debug!(
-                "Unknown endpoint {} called but not marked public",
-                matched_path.as_str()
+                endpoint=%matched_path.as_str(),
+                method=%method,
+                "Unknown endpoint called but not marked in any way",
             );
             return StatusCode::FORBIDDEN.into_response();
         }
     };
     let (mut parts, body) = req.into_parts();
-    let claims = match Claims::from_request_parts(&mut parts, &server).await {
+    let Ok(HeaderParams(key)) =
+        HeaderParams::<XAPIKey>::from_request_parts(&mut parts, &server).await
+    else {
+        return (StatusCode::UNAUTHORIZED, "Missing X-API-Key header.").into_response();
+    };
+    let claims = match Claims::extract(&server, key).await {
         Ok(claims) => claims,
-        Err(rejection) => return rejection,
+        Err(err) => return (StatusCode::UNAUTHORIZED, format!("{err}")).into_response(),
     };
     if !scopes.contains(&claims.0) {
-        debug!(req = ?scopes, got =?claims.0, "Endpoint {} called with insufficient permission", matched_path.as_str());
+        debug!(req = ?scopes, got =?claims.0, 
+            endpoint=%matched_path.as_str(),
+            method=%method,
+            "Endpoint called with insufficient permission");
         return StatusCode::UNAUTHORIZED.into_response();
     }
     parts.extensions.insert(claims);

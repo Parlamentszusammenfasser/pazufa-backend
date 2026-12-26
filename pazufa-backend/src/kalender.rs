@@ -1,4 +1,5 @@
 use crate::PazufaServer;
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderName};
 use axum::response::Json;
@@ -39,7 +40,7 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     responses(PutResponse)
 )]
 async fn kal_date_put(
-    claims: Claims,
+    Extension(claims): Extension<Claims>,
     HeaderParams(scraper_id): HeaderParams<XScraperId>,
     Path(path_params): Path<params::KalDatePutPathParams>,
     State(api_impl): State<Arc<PazufaServer>>,

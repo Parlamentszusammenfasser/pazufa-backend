@@ -1,4 +1,5 @@
 use crate::PazufaServer;
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::response::Json;
 use pazufa_backend_lib::api::auth::{self as libauth, Claims, KeytagListing};
@@ -49,7 +50,7 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     )]
 #[tracing::instrument(skip_all, fields(claim=%scope))]
 async fn auth_post(
-    Claims(scope, index): Claims,
+    Extension(Claims(scope, index)): Extension<Claims>,
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<APIKeyCreate>,
 ) -> libauth::AuthPostResponse {
@@ -87,7 +88,7 @@ async fn auth_post(
 )]
 #[tracing::instrument(skip_all)]
 async fn auth_status(
-    claims: Claims,
+    Extension(claims): Extension<Claims>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> libauth::AuthStatusResponse {
     async fn inner<'e, E: PgExecutor<'e>>(
@@ -132,7 +133,7 @@ async fn auth_status(
     responses(libauth::AuthRotateResponse)
 )]
 async fn auth_rotate(
-    claims: Claims,
+    Extension(claims): Extension<Claims>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> libauth::AuthRotateResponse {
     libauth::auth_rotate(Arc::clone(&api_impl).as_ref(), &claims)
@@ -154,7 +155,7 @@ async fn auth_rotate(
 )]
 async fn auth_delete(
     HeaderParams(api_key_delete): HeaderParams<params::ApiKeyDelete>,
-    claims: Claims,
+    Extension(claims): Extension<Claims>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
     pazufa_backend_lib::db::delete::delete_apikey_by_keytag(
@@ -292,7 +293,7 @@ mod test {
         // delete successfully
         let rsp = auth_delete(
             HeaderParams(params::ApiKeyDelete(tag.to_owned())),
-            Claims(APIScope::KeyAdder, 1),
+            axum::Extension(Claims(APIScope::KeyAdder, 1)),
             axum::extract::State(Arc::clone(&server)),
         )
         .await;
@@ -303,7 +304,7 @@ mod test {
         // delete already deleted key
         auth_delete(
             HeaderParams(params::ApiKeyDelete(tag.to_owned())),
-            Claims(APIScope::KeyAdder, 1),
+            axum::Extension(Claims(APIScope::KeyAdder, 1)),
             axum::extract::State(Arc::clone(&server)),
         )
         .await;
@@ -337,7 +338,7 @@ mod test {
             .id;
 
         let resp = super::auth_status(
-            Claims(APIScope::KeyAdder, original_key_idx),
+            axum::Extension(Claims(APIScope::KeyAdder, original_key_idx)),
             axum::extract::State(Arc::clone(&server)),
         )
         .await;
@@ -349,7 +350,7 @@ mod test {
         );
 
         let fresh_key = super::auth_rotate(
-            Claims(APIScope::KeyAdder, original_key_idx),
+            axum::Extension(Claims(APIScope::KeyAdder, original_key_idx)),
             axum::extract::State(Arc::clone(&server)),
         )
         .await;
@@ -362,7 +363,7 @@ mod test {
             .await
             .id;
         let fresh_key_status = super::auth_status(
-            Claims(APIScope::KeyAdder, fresh_key_index),
+            axum::Extension(Claims(APIScope::KeyAdder, fresh_key_index)),
             axum::extract::State(Arc::clone(&server)),
         )
         .await;
@@ -371,7 +372,7 @@ mod test {
         );
 
         let key_status_rot = super::auth_status(
-            Claims(APIScope::KeyAdder, original_key_idx),
+            axum::Extension(Claims(APIScope::KeyAdder, original_key_idx)),
             axum::extract::State(Arc::clone(&server)),
         )
         .await;

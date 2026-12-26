@@ -1,5 +1,6 @@
 use crate::Result;
 use anyhow::Context;
+use axum::Extension;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::HeaderMap;
 use pazufa_backend_lib::PazufaServer;
@@ -44,7 +45,7 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     responses(PutResponse)
 )]
 async fn vorgang_put(
-    claims: Claims,
+    Extension(claims): Extension<Claims>,
     HeaderParams(scraper_id): HeaderParams<XScraperId>,
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::Vorgang>,
@@ -254,7 +255,7 @@ async fn vorgang_delete(
 )]
 #[tracing::instrument(skip_all)]
 async fn vorgang_id_put(
-    claims: Claims,
+    Extension(claims): Extension<Claims>,
     Path(path_params): Path<params::ApiIdPathParam>,
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::Vorgang>,

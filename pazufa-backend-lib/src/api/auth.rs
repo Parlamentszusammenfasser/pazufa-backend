@@ -2,18 +2,16 @@ use crate::db::retrieve::auth::get_api_key_metadata;
 use crate::utils::as_option;
 use crate::{PazufaServer, Result, error::PazufaError};
 use argon2::password_hash::SaltString;
-use axum::extract::FromRequestParts;
-use axum::http::{StatusCode, request::Parts};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
 use chrono::{DateTime, Utc};
 use pazufa_models::APIScope;
 use pazufa_models::auth::{
     APIKey, Argon2KeyGenerator, HashAlgorithm, NoopKeyGenerator, Sha256KeyGenerator,
 };
-use pazufa_models::params::{AuthListingKeytagPathParams, HeaderParams, XAPIKey};
+use pazufa_models::params::{AuthListingKeytagPathParams, XAPIKey};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
-use std::sync::Arc;
 use tracing::{debug, info, instrument};
 use utoipa::IntoResponses;
 use utoipa::ToSchema;
@@ -128,26 +126,6 @@ impl Claims {
     }
 }
 
-impl FromRequestParts<Arc<PazufaServer>> for Claims {
-    type Rejection = Response;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &Arc<PazufaServer>,
-    ) -> std::result::Result<Self, Self::Rejection> {
-        if let Some(claims) = parts.extensions.get::<Self>() {
-            return Ok(claims.clone());
-        }
-        let HeaderParams(key) = HeaderParams::<XAPIKey>::from_request_parts(parts, state)
-            .await
-            .map_err(|_err| {
-                (StatusCode::UNAUTHORIZED, "Missing X-API-Key header.").into_response()
-            })?;
-        Self::extract(state, key)
-            .await
-            .map_err(|err| (StatusCode::UNAUTHORIZED, format!("{err}")).into_response())
-    }
-}
 #[derive(IntoResponses, PartialEq, Debug)]
 pub enum AuthPostResponse {
     #[response(status = 201, description = "API Key Created")]

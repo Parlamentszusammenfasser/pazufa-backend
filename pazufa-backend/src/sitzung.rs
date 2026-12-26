@@ -1,5 +1,6 @@
 use crate::{PazufaServer, Result};
 use anyhow::Context;
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderName};
 use axum::response::Json;
@@ -86,7 +87,7 @@ async fn sitzung_delete(
     responses(PutResponse)
 )]
 async fn sid_put(
-    claims: Claims,
+    Extension(claims): Extension<Claims>,
     Path(path_params): Path<params::ApiIdPathParam>,
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::Sitzung>,
@@ -237,7 +238,7 @@ mod test {
 
         // Test case: Input non-existing session
         let response = super::sid_put(
-            pazufa_backend_lib::api::auth::Claims(APIScope::Admin, 1),
+            axum::Extension(pazufa_backend_lib::api::auth::Claims(APIScope::Admin, 1)),
             axum::extract::Path(params::ApiIdPathParam {
                 api_id: sitzung.api_id.expect("Failed"),
             }),

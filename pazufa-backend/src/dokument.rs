@@ -1,5 +1,6 @@
 use crate::Result;
 use anyhow::Context;
+use axum::Extension;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::HeaderMap;
 use pazufa_backend_lib::PazufaServer;
@@ -91,7 +92,7 @@ async fn dokument_delete_id(
 )]
 #[tracing::instrument(skip_all)]
 async fn dokument_put_id(
-    claims: Claims,
+    Extension(claims): Extension<Claims>,
     Path(path_params): Path<params::ApiIdPathParam>,
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::Dokument>,
@@ -286,7 +287,7 @@ mod test {
             api_id: new_dok.api_id.expect("test_dokument should set api id "),
         };
         let put_response = super::dokument_put_id(
-            Claims(claim, 1),
+            axum::Extension(Claims(claim, 1)),
             Path(path_params),
             State(Arc::clone(&server)),
             axum::Json(new_dok.clone()),
@@ -335,7 +336,7 @@ mod test {
             api_id: new_dok.api_id.expect("test_dokument should set api id "),
         };
         let put_response = super::dokument_put_id(
-            Claims(claim, 1),
+            axum::Extension(Claims(claim, 1)),
             Path(path_params),
             State(Arc::clone(&server)),
             axum::Json(new_dok.clone()),
@@ -381,7 +382,7 @@ mod test {
                 api_id: new_dok.api_id.expect("api id set above"),
             };
             let put_response = super::dokument_put_id(
-                Claims(claim, 1),
+                axum::Extension(Claims(claim, 1)),
                 Path(path_params.clone()),
                 State(Arc::clone(&server)),
                 axum::Json(new_dok.clone()),
@@ -402,7 +403,7 @@ mod test {
             api_id: new_dok.api_id.expect("api id set above"),
         };
         let put_response = super::dokument_put_id(
-            Claims(claim, 1),
+            axum::Extension(Claims(claim, 1)),
             Path(path_params.clone()),
             State(Arc::clone(&server)),
             axum::Json(new_dok.clone()),
