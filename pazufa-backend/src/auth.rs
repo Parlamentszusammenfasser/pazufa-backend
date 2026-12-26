@@ -44,7 +44,6 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
         post,
         path = "",
         tag = "Authentifizierung",
-        security(("apiKey" = ["keyadder"])),
         request_body=APIKeyCreate,
         responses(libauth::AuthPostResponse)
     )]
@@ -54,10 +53,6 @@ async fn auth_post(
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<APIKeyCreate>,
 ) -> libauth::AuthPostResponse {
-    // Authentication
-    if scope != APIScope::KeyAdder {
-        return libauth::AuthPostResponse::Unauth;
-    }
     async fn inner_with_result(
         server: &PazufaServer,
         claims: &Claims,
@@ -87,10 +82,9 @@ async fn auth_post(
     get,
     path = "/status",
     tag = "Authentifizierung",
-    description="Get some information about your own key",
-    security(("apiKey" = ["collector", "admin", "keyadder"])),
+    description = "Get some information about your own key",
     responses(libauth::AuthStatusResponse)
-    )]
+)]
 #[tracing::instrument(skip_all)]
 async fn auth_status(
     claims: Claims,
@@ -135,7 +129,6 @@ async fn auth_status(
     path = "/rotate",
     tag = "Authentifizierung",
     description = "Key rotation endpoint for creating a new API key while maintaining the existing one for a transition period of one day.  The old key remains valid until the specified rotation_complete_date, after which it is automatically revoked. Rotates only the own key if it is not invalid.",
-    security(("apiKey" = ["collector", "admin", "keyadder"])),
     responses(libauth::AuthRotateResponse)
 )]
 async fn auth_rotate(
@@ -155,20 +148,15 @@ async fn auth_rotate(
     delete,
     path = "",
     tag = "Authentifizierung",
-    security(("apiKey" = ["keyadder"])),
     description = "Key adder interface for removing API keys from the system. Allows administrators and key management services to revoke access by deleting an existing API key.",
     params(params::ApiKeyDelete),
     responses(DeleteResponse)
-    )]
+)]
 async fn auth_delete(
     HeaderParams(api_key_delete): HeaderParams<params::ApiKeyDelete>,
     claims: Claims,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
-    // Authentication
-    if claims.0 != APIScope::KeyAdder {
-        return DeleteResponse::Unauth;
-    }
     pazufa_backend_lib::db::delete::delete_apikey_by_keytag(
         claims.1,
         &api_key_delete.0,
@@ -189,21 +177,14 @@ async fn auth_delete(
     get,
     path = "/keys",
     tag = "Authentifizierung",
-    security(("apiKey" = ["keyadder"])),
     params(params::ListingQueryParams),
     responses(AuthListingGetResponse<KeyTag>)
 )]
-#[tracing::instrument(skip_all, fields(claim=%claims.0))]
+#[tracing::instrument(skip_all)]
 async fn auth_listing(
-    claims: Claims,
     Query(query_params): Query<params::ListingQueryParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> AuthListingGetResponse<KeyTag> {
-    // Authentication
-    if claims.0 != APIScope::KeyAdder {
-        return AuthListingGetResponse::Unauth;
-    }
-
     async fn inner(
         qp: params::ListingQueryParams,
         srv: Arc<PazufaServer>,
@@ -237,20 +218,13 @@ async fn auth_listing(
     get,
     path = "/keys/{keytag}",
     tag = "Authentifizierung",
-    security(("apiKey" = ["keyadder"])),
     params(params::AuthListingKeytagPathParams),
     responses(libauth::AuthListingKeytagResponse)
 )]
 async fn auth_listing_keytag(
-    claims: Claims,
     Path(path_params): Path<params::AuthListingKeytagPathParams>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> libauth::AuthListingKeytagResponse {
-    // Authentication
-    if claims.0 != APIScope::KeyAdder {
-        return libauth::AuthListingKeytagResponse::Unauth;
-    }
-
     match libauth::auth_listing_keytag(api_impl.as_ref(), &path_params).await {
         Ok(body) => libauth::AuthListingKeytagResponse::KeytagListing(body),
         Err(e) => {
@@ -263,162 +237,16 @@ async fn auth_listing_keytag(
 #[cfg(test)]
 mod test {
     use super::auth_delete;
-    use crate::testing::{TestSetup, authtesting};
+    use crate::testing::TestSetup;
     use pazufa_backend_lib::api::auth::{self as libauth, Claims};
     use pazufa_backend_lib::api::{AuthListingGetResponse, DeleteResponse};
     use pazufa_backend_lib::db::auth::create_apikey;
     use pazufa_models::auth::{Argon2KeyGenerator, NoopKeyGenerator};
     use pazufa_models::params::HeaderParams;
-    use pazufa_models::params::{self, ApiKeyDelete, ListingQueryParams};
-    use pazufa_models::{APIKey, APIScope, auth::APIKeyCreate};
+    use pazufa_models::params::{self, ListingQueryParams};
+    use pazufa_models::{APIKey, APIScope};
     use sqlx::PgExecutor;
     use std::sync::Arc;
-    use tracing_test::traced_test;
-
-    #[tokio::test]
-    async fn test_auth_listing_keytag() {
-        let mut scenario = TestSetup::new("test_auth_listing_keytag").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::auth_listing_keytag(
-                hm,
-                axum::extract::Path(params::AuthListingKeytagPathParams {
-                    keytag: "ltzf_asd8fj9".to_owned(),
-                }),
-                axum::extract::State(server),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder],
-            call_closure,
-            libauth::AuthListingKeytagResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-
-    #[tokio::test]
-    async fn test_auth_listing() {
-        let mut scenario = TestSetup::new("test_auth_listing").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::auth_listing(
-                hm,
-                axum::extract::Query(params::ListingQueryParams::default()),
-                axum::extract::State(server),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder],
-            call_closure,
-            pazufa_backend_lib::api::AuthListingGetResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-
-    #[tokio::test]
-    #[traced_test]
-    async fn test_auth_delete() {
-        let mut scenario = TestSetup::new("test_auth_delete").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |claims: Claims, server| async {
-            let del_key = HeaderParams(ApiKeyDelete("nothing".to_owned()));
-            super::auth_delete(del_key, claims, axum::extract::State(server)).await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder],
-            call_closure,
-            pazufa_backend_lib::api::DeleteResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-
-    #[tokio::test]
-    async fn test_auth_rotate() {
-        let mut scenario = TestSetup::new("test_auth_rotate").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure =
-            |hm, server| async { super::auth_rotate(hm, axum::extract::State(server)).await };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::Collector, APIScope::Admin, APIScope::KeyAdder],
-            call_closure,
-            libauth::AuthRotateResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-    #[tokio::test]
-    async fn test_auth_status_auth_state() {
-        let mut scenario = TestSetup::new("test_auth_status").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure =
-            |hm, server| async { super::auth_status(hm, axum::extract::State(server)).await };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::Collector, APIScope::Admin, APIScope::KeyAdder],
-            call_closure,
-            libauth::AuthStatusResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-    #[tokio::test]
-    async fn test_auth_post() {
-        let mut scenario = TestSetup::new("test_auth_post").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::auth_post(
-                hm,
-                axum::extract::State(server),
-                axum::Json(APIKeyCreate {
-                    expires_at: None,
-                    scope: APIScope::Collector,
-                    keytag_prefix: None,
-                }),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder],
-            call_closure,
-            libauth::AuthPostResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
 
     #[allow(unused, reason = "We want to model structs close to database model")]
     #[derive(sqlx::Type)]
@@ -482,15 +310,6 @@ mod test {
         assert!(matches!(rsp, DeleteResponse::Success));
         let row = fetch_key_row(tag, &server.sqlx_db).await;
         assert_eq!(row.deleted_by, Some(1));
-
-        // delete without permission
-        auth_delete(
-            HeaderParams(params::ApiKeyDelete(tag.to_owned())),
-            Claims(APIScope::Admin, 1),
-            axum::extract::State(Arc::clone(&server)),
-        )
-        .await;
-        assert!(matches!(rsp, DeleteResponse::Success));
 
         let mut server = Arc::into_inner(server);
         scenario.server = server.take();
@@ -598,7 +417,6 @@ mod test {
         keys.push(akey);
         // ------------------------------------------------------------------------------------------------------------
         let response = super::auth_listing(
-            Claims(APIScope::KeyAdder, 1),
             axum::extract::Query(ListingQueryParams::default()),
             axum::extract::State(Arc::clone(&server)),
         )
@@ -660,7 +478,6 @@ mod test {
                 let mut pages: Vec<Vec<String>> = vec![];
                 for page in 1.. {
                     let response = super::auth_listing(
-                        Claims(APIScope::KeyAdder, 1),
                         axum::extract::Query(ListingQueryParams {
                             page: Some(page),
                             per_page: Some(per_page),

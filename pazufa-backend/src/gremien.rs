@@ -1,10 +1,9 @@
 use axum::extract::{Json, Query, State};
 use pazufa_backend_lib::PazufaServer;
-use pazufa_backend_lib::api::auth::Claims;
 use pazufa_backend_lib::api::{
     DeleteResponse, ListingGetResponse, PutResponse, misc as libmisc, misc_auth as libmisca,
 };
-use pazufa_models::{self as models, APIScope, params};
+use pazufa_models::{self as models, params};
 use std::sync::Arc;
 use tracing::{debug, warn};
 use utoipa::OpenApi;
@@ -24,20 +23,13 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     method(delete),
     path = "",
     tags = ["Miscellaneous", "Data-Administration"],
-    security(("apiKey" = [  "admin", "keyadder"])),
     params(params::GremienQueryFilters),
     responses(DeleteResponse)
 )]
 async fn gremien_delete_by_param(
-    claims: Claims,
     Query(filters): Query<params::GremienQueryFilters>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
-    // Authentication
-    if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        debug!("Unauthorized access to autoren_delete");
-        return DeleteResponse::Unauth;
-    }
     if filters == params::GremienQueryFilters::default() {
         debug!(
             "You tried to delete all Gremien with an empty filter. This is not possible for safety reasons. Try to give me at least one filter"
@@ -59,23 +51,14 @@ async fn gremien_delete_by_param(
     put,
     path = "",
     description = "Administrative endpoint to add or update multiple committees at once. Creates new committees or replaces existing ones based on matching parliament, electoral period, and name.",
-    security(("apiKey" = [  "admin", "keyadder"])),
     tags = ["Miscellaneous", "Data-Administration"],
     request_body = models::ReplacementPutRequest<models::Gremium>,
     responses(PutResponse)
 )]
 async fn gremien_put(
-    claims: Claims,
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::ReplacementPutRequest<models::Gremium>>,
 ) -> PutResponse {
-    // Authentication
-
-    if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        debug!("Not authorized");
-        return PutResponse::Unauth;
-    }
-
     libmisca::gremien_put(api_impl.as_ref(), &body)
         .await
         .unwrap_or_else(|e| {
@@ -112,66 +95,10 @@ async fn gremien_get(
 #[cfg(test)]
 mod test {
     use crate::testing::{
-        TestClient, TestSetup, assert_filters, assert_paging_and_order, authtesting, seed_objects,
+        TestClient, TestSetup, assert_filters, assert_paging_and_order, seed_objects,
     };
-    use pazufa_models::APIScope;
-    use pazufa_models::{self as models, params};
+    use pazufa_models as models;
     use std::sync::Arc;
-
-    #[tokio::test]
-    async fn test_gremien_put() {
-        let mut scenario = TestSetup::new("test_gremien_put").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::gremien_put(
-                hm,
-                axum::extract::State(server),
-                axum::Json(models::ReplacementPutRequest {
-                    objects: vec![],
-                    replacing: vec![],
-                }),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::PutResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-
-    #[tokio::test]
-    async fn test_gremien_delete() {
-        let mut scenario = TestSetup::new("test_gremien_delete").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::gremien_delete_by_param(
-                hm,
-                axum::extract::Query(params::GremienQueryFilters::default()),
-                axum::extract::State(server),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::DeleteResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
 
     #[tokio::test]
     async fn test_gremien_get_paging_order_filters() {

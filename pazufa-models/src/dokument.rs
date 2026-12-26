@@ -16,6 +16,7 @@ pub struct FTMDokumentPages {
     pub mimeType: Mime,
     pub parent: Option<String>,
     pub pdfHash: String,
+    #[schema(no_recursion)]
     pub pages: Vec<FTMDokumentPages>,
     pub contentHash: String,
     pub author: String,

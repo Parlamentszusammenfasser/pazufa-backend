@@ -413,9 +413,10 @@ mod tests {
         use utoipa::OpenApi;
         // what `--dump-spec` prints
         let mut dumped = crate::openapi::PazufAPI::openapi();
+        crate::authorization::apply_endpoint_policy(&mut dumped).expect("endpoint policy applied");
         assert_documented(&dumped);
         // what is served
-        assert_documented(&crate::api_routes().1);
+        assert_documented(&crate::api_routes().expect("success").1);
 
         // applying it twice does not duplicate anything
         Docs.modify(&mut dumped);

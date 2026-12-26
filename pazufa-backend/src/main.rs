@@ -3,7 +3,7 @@
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
 use anyhow::{Context, Result, bail};
-use axum::{extract::DefaultBodyLimit, http::Method, routing::get};
+use axum::{extract::DefaultBodyLimit, http::Method, middleware, routing::get};
 use clap::Parser;
 use pazufa_backend_lib::Configuration;
 use pazufa_backend_lib::api::PazufaServer;
@@ -25,6 +25,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
 
 mod auth;
+mod authorization;
 mod autoren;
 mod dokument;
 mod enumeration;
@@ -249,7 +250,7 @@ async fn initialize_readonly_user(pass: String, tx: &mut PgTransaction<'_>) -> R
     Ok(())
 }
 
-fn initialize_router(state: &Arc<PazufaServer>) -> axum::Router {
+fn initialize_router(state: &Arc<PazufaServer>) -> Result<axum::Router> {
     let (iv, cnt) = (
         u64::from(state.config.req_limit_interval),
         state.config.req_limit_count,
@@ -267,11 +268,11 @@ fn initialize_router(state: &Arc<PazufaServer>) -> axum::Router {
     let rl_config = if let Some(governor_config) = governor_config {
         Arc::new(governor_config)
     } else if iv == 0 {
-        panic!("Invalid configuration. REQUEST_LIMIT_INTERVAL is zero.");
+        bail!("Invalid configuration. REQUEST_LIMIT_INTERVAL is zero.");
     } else if cnt == 0 {
-        panic!("Invalid configuration. REQUEST_LIMIT_COUNT is zero.");
+        bail!("Invalid configuration. REQUEST_LIMIT_COUNT is zero.");
     } else {
-        panic!(
+        bail!(
             "Unexpected error. GovernorConfig did not build correctly, even though config seems valid."
         )
     };
@@ -295,12 +296,17 @@ fn initialize_router(state: &Arc<PazufaServer>) -> axum::Router {
         .gzip(true)
         .zstd(true);
 
-    let (router, api) = api_routes();
+    let (router, api) = api_routes()?;
+    let scope_table = authorization::ScopeTable::from_policy();
 
-    router
+    Ok(router
         .merge(SwaggerUi::new("/api/v2").url("/openapi.json", api))
+        // has to come after all routes, as it does not apply to those that are added later
+        .route_layer(middleware::from_fn_with_state(
+            (Arc::clone(state), Arc::new(scope_table)),
+            authorization::middleware,
+        ))
         .with_state(Arc::clone(state))
-        .route("/", get(handle_root))
         .layer(DefaultBodyLimit::max(body_size_limit))
         .layer(request_size_limit)
         .layer(rate_limiter)
@@ -309,11 +315,11 @@ fn initialize_router(state: &Arc<PazufaServer>) -> axum::Router {
         .layer(etag::HashLayer)
         .layer(compression_layer)
         .layer(etag::ConditionalLayer)
-        .layer(decompression_layer)
+        .layer(decompression_layer))
 }
 
 /// All documented API routes along with the specification that is served for them
-fn api_routes() -> (axum::Router<Arc<PazufaServer>>, utoipa::openapi::OpenApi) {
+fn api_routes() -> Result<(axum::Router<Arc<PazufaServer>>, utoipa::openapi::OpenApi)> {
     use utoipa::Modify;
     let (router, mut api) = OpenApiRouter::with_openapi(openapi::PazufAPI::openapi())
         .nest("/api/v2/auth", auth::router())
@@ -324,11 +330,13 @@ fn api_routes() -> (axum::Router<Arc<PazufaServer>>, utoipa::openapi::OpenApi) {
         .nest("/api/v2/kalender", kalender::router())
         .nest("/api/v2/sitzung", sitzung::router())
         .nest("/api/v2/vorgang", vorgang::router())
+        .route("/", get(handle_root))
         .merge(unauthentifiziert::router())
         .split_for_parts();
     // nesting the routers replaces the operations `PazufAPI` already modified
     etag::Docs.modify(&mut api);
-    (router, api)
+    authorization::apply_endpoint_policy(&mut api)?;
+    Ok((router, api))
 }
 
 fn initialize_logging(config: &Configuration) -> Logging {
@@ -348,7 +356,7 @@ fn initialize_logging(config: &Configuration) -> Logging {
 }
 
 #[allow(clippy::disallowed_macros, reason = "Explicitly requested by user.")]
-fn early_exits(config: &Configuration) {
+fn early_exits(config: &Configuration) -> Result<()> {
     if config.dump_config {
         println!("{config:#?}");
         exit(0);
@@ -359,13 +367,15 @@ fn early_exits(config: &Configuration) {
         exit(0);
     }
     if config.dump_spec {
+        let openapi = api_routes()?.1;
         println!(
             "{}",
-            serde_json::to_string(&openapi::PazufAPI::openapi())
+            serde_json::to_string(&openapi)
                 .unwrap_or_else(|_| panic!("Failed to parse  static struct"))
         );
         exit(0);
     }
+    Ok(())
 }
 
 #[allow(
@@ -377,7 +387,7 @@ async fn main() -> Result<()> {
     dotenvy::dotenv().ok();
 
     let config = Configuration::parse();
-    early_exits(&config);
+    early_exits(&config)?;
 
     let logging = initialize_logging(&config);
     tracing::debug!("Logging initialized");
@@ -423,7 +433,7 @@ async fn main() -> Result<()> {
     tracing::debug!("Server State Constructed");
 
     // Init Axum router
-    let app = initialize_router(&state);
+    let app = initialize_router(&state)?;
 
     tracing::debug!("Router Constructed");
     tracing::info!(

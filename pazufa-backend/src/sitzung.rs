@@ -9,7 +9,7 @@ use pazufa_backend_lib::api::{
     DeleteResponse, GetSingleResponse, ListingGetResponse, PutResponse, find_applicable_date_range,
 };
 use pazufa_backend_lib::db::retrieve;
-use pazufa_models::{self as models, APIScope, params};
+use pazufa_models::{self as models, params};
 use std::sync::Arc;
 use tracing::{debug, warn};
 use utoipa::OpenApi;
@@ -33,20 +33,14 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     path = "/{api_id}",
     description = "Administrative endpoint to completely remove a parliamentary session from the system. This operation cannot be undone.",
     tags = ["Sitzung", "Data-Administration"],
-    security(("apiKey" = [ "admin", "keyadder"])),
     params(params::ApiIdPathParam),
     responses(DeleteResponse)
 )]
 #[tracing::instrument(skip_all, fields(sid=%path_params.api_id))]
 async fn sitzung_delete(
-    claims: Claims,
     Path(path_params): Path<params::ApiIdPathParam>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
-    // Authentication
-    if !matches!(claims.0, APIScope::Admin | APIScope::KeyAdder) {
-        return DeleteResponse::Unauth;
-    }
     async fn run(api_impl: Arc<PazufaServer>, path_params: params::ApiIdPathParam) -> Result<()> {
         let mut tx = api_impl
             .sqlx_db
@@ -87,7 +81,6 @@ async fn sitzung_delete(
     path = "/{api_id}",
     description = "Administrative endpoint to directly set or replace a parliamentary session without merging or matching. Replaces the entire session data if it exists, or creates a new one if it doesn't.",
     tags = ["Sitzung", "Data-Administration"],
-    security(("apiKey" = [  "admin", "keyadder"])),
     params(params::ApiIdPathParam),
     request_body(content_type = "application/json", content = models::Sitzung),
     responses(PutResponse)
@@ -98,11 +91,6 @@ async fn sid_put(
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::Sitzung>,
 ) -> PutResponse {
-    // Authentication
-    if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        return PutResponse::Unauth;
-    }
-
     libsitz::sid_put(api_impl.as_ref(), &claims, &path_params, &body)
         .await
         .unwrap_or_else(|e| {
@@ -229,74 +217,14 @@ async fn s_get_by_id(
 #[cfg(test)]
 mod test {
     use crate::testing::{
-        TestClient, TestSetup, authtesting, rfc3339, seed_sitzungen, test_sitzung, tomorrow,
-        yesterday,
+        TestClient, TestSetup, rfc3339, seed_sitzungen, test_sitzung, tomorrow, yesterday,
     };
     use axum::extract::Path;
     use pazufa_backend_lib::api::PutResponse;
-    use pazufa_backend_lib::api::auth::Claims;
-    use pazufa_models::APIScope::Admin;
     use pazufa_models::params::{self, ApiIdPathParam};
     use pazufa_models::{self as models, APIScope};
     use std::sync::Arc;
     use tracing_test::traced_test;
-
-    #[tokio::test]
-    async fn test_auth_sid_put() {
-        let mut scenario = TestSetup::new("test_auth_sid_put").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::sid_put(
-                hm,
-                axum::extract::Path(params::ApiIdPathParam {
-                    api_id: uuid::Uuid::nil(),
-                }),
-                axum::extract::State(server),
-                axum::Json(pazufa_models::Sitzung::default()),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::PutResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-
-    #[tokio::test]
-    async fn test_auth_sitzung_delete() {
-        let mut scenario = TestSetup::new("test_auth_sitzung_delete").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::sitzung_delete(
-                hm,
-                axum::extract::Path(params::ApiIdPathParam {
-                    api_id: uuid::Uuid::nil(),
-                }),
-                axum::extract::State(server),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::Admin, APIScope::KeyAdder],
-            call_closure,
-            pazufa_backend_lib::api::DeleteResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
 
     #[tokio::test]
     async fn test_session_delete() {
@@ -322,7 +250,6 @@ mod test {
         // Test cases for sitzung_delete:
         // Test case: Delete existing session with proper permissions
         let r = super::sitzung_delete(
-            pazufa_backend_lib::api::auth::Claims(APIScope::Admin, 1),
             axum::extract::Path(params::ApiIdPathParam {
                 api_id: sitzung.api_id.expect("Failed"),
             }),
@@ -336,7 +263,6 @@ mod test {
 
         // Test case: Delete non-existent session
         let r = super::sitzung_delete(
-            pazufa_backend_lib::api::auth::Claims(APIScope::Admin, 1),
             axum::extract::Path(params::ApiIdPathParam {
                 api_id: sitzung.api_id.expect("Failed"),
             }),
@@ -582,12 +508,7 @@ mod test {
         let path_params = ApiIdPathParam {
             api_id: sessions[0].api_id.expect("test session has api_id"),
         };
-        super::sitzung_delete(
-            Claims(Admin, 1),
-            Path(path_params),
-            axum::extract::State(Arc::clone(&server)),
-        )
-        .await;
+        super::sitzung_delete(Path(path_params), axum::extract::State(Arc::clone(&server))).await;
 
         let Ok(deleted) = pazufa_backend_lib::db::retrieve::tombstone::get_deleted_sitzung_since(
             &server.sqlx_db,
@@ -620,12 +541,7 @@ mod test {
         let path_params = ApiIdPathParam {
             api_id: uuid::Uuid::now_v7(),
         };
-        super::sitzung_delete(
-            Claims(Admin, 1),
-            Path(path_params),
-            axum::extract::State(Arc::clone(&server)),
-        )
-        .await;
+        super::sitzung_delete(Path(path_params), axum::extract::State(Arc::clone(&server))).await;
 
         let Ok(deleted) = pazufa_backend_lib::db::retrieve::tombstone::get_deleted_sitzung_since(
             &server.sqlx_db,
@@ -658,12 +574,8 @@ mod test {
             let path_params = ApiIdPathParam {
                 api_id: sessions[0].api_id.expect("set above"),
             };
-            super::sitzung_delete(
-                Claims(Admin, 1),
-                Path(path_params),
-                axum::extract::State(Arc::clone(&server)),
-            )
-            .await;
+            super::sitzung_delete(Path(path_params), axum::extract::State(Arc::clone(&server)))
+                .await;
             assert!(!logs_contain("Tombstone tables reached limits"));
         }
         let now = chrono::Utc::now();
@@ -676,12 +588,7 @@ mod test {
         let path_params = ApiIdPathParam {
             api_id: sessions[0].api_id.expect("set above"),
         };
-        super::sitzung_delete(
-            Claims(Admin, 1),
-            Path(path_params),
-            axum::extract::State(Arc::clone(&server)),
-        )
-        .await;
+        super::sitzung_delete(Path(path_params), axum::extract::State(Arc::clone(&server))).await;
         assert!(logs_contain("Tombstone tables reached limits"));
         let mut server = Arc::into_inner(server);
         scenario.server = server.take();

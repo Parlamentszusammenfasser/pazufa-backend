@@ -1,10 +1,9 @@
 use axum::extract::{Json, Query, State};
 use pazufa_backend_lib::PazufaServer;
-use pazufa_backend_lib::api::auth::Claims;
 use pazufa_backend_lib::api::{
     DeleteResponse, ListingGetResponse, PutResponse, misc as libmisc, misc_auth as libmisca,
 };
-use pazufa_models::{self as models, APIScope, params};
+use pazufa_models::{self as models, params};
 use std::sync::Arc;
 use tracing::{debug, warn};
 use utoipa::OpenApi;
@@ -24,21 +23,13 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     method(delete),
     path = "",
     tags = ["Miscellaneous", "Data-Administration"],
-    security(("apiKey" = [  "admin", "keyadder"])),
     params(params::AutorenQueryFilters),
     responses(DeleteResponse)
 )]
 async fn autoren_delete_by_param(
-    claims: Claims,
     Query(filters): Query<params::AutorenQueryFilters>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
-    // Authentication
-    if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        debug!("Unauthorized access to autoren_delete");
-        return DeleteResponse::Unauth;
-    }
-
     if filters == params::AutorenQueryFilters::default() {
         debug!(
             "You tried to delete all Authors with an empty filter. This is not possible for safety reasons. Try to give me at least one filter"
@@ -60,22 +51,13 @@ async fn autoren_delete_by_param(
     path = "",
     description = "Administrative endpoint to add or update multiple authors at once. Creates new authors or replaces existing ones based on matching names and organizations.",
     tags = ["Miscellaneous", "Data-Administration"],
-    security(("apiKey" = [  "admin", "keyadder"])),
     request_body = models::ReplacementPutRequest<models::Autor>,
     responses(PutResponse)
 )]
 async fn autoren_put(
-    claims: Claims,
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::ReplacementPutRequest<models::Autor>>,
 ) -> PutResponse {
-    // Authentication
-
-    if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        debug!("Not authorized");
-        return PutResponse::Unauth;
-    }
-
     libmisca::autoren_put(api_impl.as_ref(), &body)
         .await
         .unwrap_or_else(|e| {
@@ -112,66 +94,10 @@ pub async fn autoren_get(
 #[cfg(test)]
 mod test {
     use crate::testing::{
-        TestClient, TestSetup, assert_filters, assert_paging_and_order, authtesting, seed_objects,
+        TestClient, TestSetup, assert_filters, assert_paging_and_order, seed_objects,
     };
-    use pazufa_models::APIScope;
-    use pazufa_models::{self as models, params};
+    use pazufa_models as models;
     use std::sync::Arc;
-
-    #[tokio::test]
-    async fn test_autoren_put() {
-        let mut scenario = TestSetup::new("test_autoren_put").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::autoren_put(
-                hm,
-                axum::extract::State(server),
-                axum::Json(models::ReplacementPutRequest {
-                    objects: vec![],
-                    replacing: vec![],
-                }),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::PutResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-
-    #[tokio::test]
-    async fn test_autoren_delete() {
-        let mut scenario = TestSetup::new("test_autoren_delete").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::autoren_delete_by_param(
-                hm,
-                axum::extract::Query(params::AutorenQueryFilters::default()),
-                axum::extract::State(server),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::DeleteResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
 
     #[tokio::test]
     async fn test_autoren_get_paging_order_filters() {

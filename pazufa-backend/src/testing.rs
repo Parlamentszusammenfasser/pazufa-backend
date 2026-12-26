@@ -2,11 +2,9 @@
     clippy::disallowed_methods,
     reason = "Database setup and taredown requires use of `sqlx::query` as those cannot be statically verified."
 )]
-use pazufa_backend_lib::api::auth::Claims;
 use pazufa_backend_lib::utils::tracing::Logging;
 use pazufa_backend_lib::{Configuration, PazufaServer};
 use pazufa_models::auth::Sha256KeyGenerator;
-use pazufa_models::params::XAPIKey;
 use pazufa_models::{APIKey, APIScope};
 use sha256::digest;
 use sqlx::SqlSafeStr;
@@ -105,6 +103,8 @@ impl TestSetup {
                     per_object_scraper_log_size: 5,
                     track_path: "tracks.toml".to_owned(),
                     tombstone_warn_limit: 10,
+                    req_limit_interval: 1,
+                    req_limit_count: 512,
                     ..Default::default()
                 },
                 logging,
@@ -164,35 +164,6 @@ pub async fn gen_all_keylevels(
     ))
 }
 
-pub async fn authtesting<F, T>(
-    server: Arc<pazufa_backend_lib::PazufaServer>,
-    allowed_levels: &[APIScope],
-    testing_function: F,
-    failure: T,
-) where
-    F: AsyncFn(Claims, Arc<pazufa_backend_lib::PazufaServer>) -> T,
-    T: Sized + PartialEq + Debug,
-{
-    let (coll, adm, keya) = gen_all_keylevels(server.as_ref())
-        .await
-        .expect("Expected flawless key generation");
-    for (level, key) in [
-        (APIScope::Collector, coll),
-        (APIScope::Admin, adm),
-        (APIScope::KeyAdder, keya),
-    ] {
-        let claims = Claims::extract(&server, XAPIKey(key))
-            .await
-            .expect("Failed to extract claims.");
-        let rsp = testing_function(claims, Arc::clone(&server)).await;
-        if allowed_levels.contains(&level) {
-            assert_ne!(rsp, failure, "for level {level}");
-        } else {
-            assert_eq!(rsp, failure, "for level {level}");
-        }
-    }
-}
-
 /// A response as observed on the wire.
 #[derive(Debug)]
 pub(crate) struct TestResponse {
@@ -217,7 +188,7 @@ impl TestResponse {
     }
 }
 
-/// Serves all API routers (without the production middleware layers) on a random local port,
+/// Serves all API routers on a random local port,
 /// so endpoints can be called by URL and headers only.
 pub(crate) struct TestClient {
     addr: std::net::SocketAddr,
@@ -225,18 +196,7 @@ pub(crate) struct TestClient {
 }
 impl TestClient {
     pub(crate) async fn new(server: Arc<PazufaServer>) -> Self {
-        let (router, _) = utoipa_axum::router::OpenApiRouter::new()
-            .nest("/api/v2/auth", crate::auth::router())
-            .nest("/api/v2/autoren", crate::autoren::router())
-            .nest("/api/v2/dokument", crate::dokument::router())
-            .nest("/api/v2/enumeration", crate::enumeration::router())
-            .nest("/api/v2/gremien", crate::gremien::router())
-            .nest("/api/v2/kalender", crate::kalender::router())
-            .nest("/api/v2/sitzung", crate::sitzung::router())
-            .nest("/api/v2/vorgang", crate::vorgang::router())
-            .merge(crate::unauthentifiziert::router())
-            .split_for_parts();
-        let app = router.with_state(server);
+        let router = crate::initialize_router(&server).expect("router init");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("Failed to bind test listener");
@@ -244,7 +204,7 @@ impl TestClient {
             .local_addr()
             .expect("Failed to get test listener address");
         let handle = tokio::spawn(async move {
-            axum::serve(listener, app)
+            axum::serve(listener, router)
                 .await
                 .expect("Test server failed");
         });

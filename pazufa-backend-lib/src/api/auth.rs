@@ -18,7 +18,7 @@ use tracing::{debug, info, instrument};
 use utoipa::IntoResponses;
 use utoipa::ToSchema;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Claims(pub APIScope, pub i32);
 
 impl Claims {
@@ -41,6 +41,7 @@ impl Claims {
             pub key_hash: String,
             pub algo: HashAlgorithm,
         }
+
         let api_key: APIKey<NoopKeyGenerator> = key.clone().try_into()?;
 
         debug!("Authenticating Key: `{}`", api_key.keytag());
@@ -134,6 +135,9 @@ impl FromRequestParts<Arc<PazufaServer>> for Claims {
         parts: &mut Parts,
         state: &Arc<PazufaServer>,
     ) -> std::result::Result<Self, Self::Rejection> {
+        if let Some(claims) = parts.extensions.get::<Self>() {
+            return Ok(claims.clone());
+        }
         let HeaderParams(key) = HeaderParams::<XAPIKey>::from_request_parts(parts, state)
             .await
             .map_err(|_err| {

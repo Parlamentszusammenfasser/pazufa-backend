@@ -157,3 +157,23 @@ Options:
 What you then did was take the updated history from develop and re-apply
 your feature-branch-commits on top.
 
+## Adding Routes and Paths to `pazufa-backend`
+
+Adding a new endpoint, or a new method to an existing endpoint requires
+you to update the policy table in the `pazufa_backend::authorization`
+module. This module is the sole source of truth on who can access which
+endpoint with which HTTP method.
+
+This is also necessary for removing endpoints: The table must stay up to
+date on which routes are registered with the router and which routes
+may be accessed by whom. 
+
+This is underpinned by two tests, which should fail if you change routes
+and forget to update the policy table.
+
+NOTE that some routes do not appear in the API, but are still served by
+the backend: `/`, `/api/v2/`, `/openapi.json` all match that criterium.
+In case you add another route like this be sure to update the `undocumented` 
+list in the `policy_covers_exactly_the_served_routes` test case to tell
+the test which routes to check for.
+

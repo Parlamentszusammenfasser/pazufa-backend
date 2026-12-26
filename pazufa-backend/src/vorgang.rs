@@ -8,7 +8,7 @@ use pazufa_backend_lib::api::{
     DeleteResponse, GetSingleResponse, ListingGetResponse, PutResponse, vorgang as libvg,
 };
 use pazufa_models::params::{HeaderParams, IfModSince, ListOrder, VorgangQueryFilters, XScraperId};
-use pazufa_models::{self as models, APIScope, params};
+use pazufa_models::{self as models, params};
 use std::sync::Arc;
 use tracing::{debug, warn};
 use utoipa::OpenApi;
@@ -39,7 +39,6 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     path = "",
     tags = ["Vorgang", "Collector-Schnittstellen"],
     description = "Collector interface for inserting a new legislative process. Processes are automatically deduplicated against existing data and merged if necessary. Used by data collection services to add new legislative processes to the system.",
-    security(("apiKey" = [ "collector", "admin", "keyadder"])),
     params(params::XScraperId),
     request_body = models::Vorgang,
     responses(PutResponse)
@@ -50,15 +49,6 @@ async fn vorgang_put(
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::Vorgang>,
 ) -> PutResponse {
-    // Authentication
-    if !matches!(
-        claims.0,
-        APIScope::Collector | APIScope::KeyAdder | APIScope::Admin
-    ) {
-        debug!("Not authorized");
-        return PutResponse::Unauth;
-    }
-
     libvg::vorgang_put(api_impl.as_ref(), claims.1, &scraper_id, &body)
         .await
         .unwrap_or_else(|e| {
@@ -147,20 +137,14 @@ async fn vorgang_get_by_id(
     tags = ["Vorgang", "Data-Administration"],
     description = "Administrative endpoint to delete Vorgang objects from the system by filter parmeters. This operation cannot be undone. With Empty Filters, this is a NOOP",
     params( params::VorgangQueryFilters),
-    security(("apiKey" = [ "admin", "keyadder"])),
     responses(DeleteResponse)
 )]
 #[tracing::instrument(skip_all)]
 async fn vorgang_bulk_delete(
-    claims: Claims,
     Query(filters): Query<VorgangQueryFilters>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
     use pazufa_backend_lib::db;
-    if !matches!(claims.0, APIScope::Admin | APIScope::KeyAdder) {
-        debug!("Not authorized");
-        return DeleteResponse::Unauth;
-    }
 
     if filters == VorgangQueryFilters::default() {
         debug!("Bulk delete endpoint called without filters; This is a NO-OP to prevent accidents");
@@ -218,20 +202,13 @@ async fn vorgang_bulk_delete(
     tags = ["Vorgang", "Data-Administration"],
     description = "Administrative endpoint to completely remove a legislative process from the system. This operation cannot be undone.",
     params(params::ApiIdPathParam),
-    security(("apiKey" = [ "admin", "keyadder"])),
     responses(DeleteResponse)
 )]
 #[tracing::instrument(skip_all, fields( vg_id=%path_params.api_id))]
 async fn vorgang_delete(
-    claims: Claims,
     Path(path_params): Path<params::ApiIdPathParam>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
-    // Authentication
-    if !matches!(claims.0, APIScope::Admin | APIScope::KeyAdder) {
-        debug!("Not authorized");
-        return DeleteResponse::Unauth;
-    }
     async fn run(api_impl: Arc<PazufaServer>, path_params: params::ApiIdPathParam) -> Result<()> {
         let mut transaction = api_impl
             .sqlx_db
@@ -267,14 +244,12 @@ async fn vorgang_delete(
         }
     }
 }
-
 #[utoipa::path(
     put,
     path = "/{api_id}",
     tags = ["Vorgang", "Data-Administration"],
     description = "Administrative endpoint to directly set or replace a legislative process without merging or matching. Replaces the entire process data if it exists, or creates a new one if it doesn't.",
     params(params::ApiIdPathParam),
-    security(("apiKey" = [ "admin", "keyadder"])),
     responses(PutResponse)
 )]
 #[tracing::instrument(skip_all)]
@@ -284,12 +259,6 @@ async fn vorgang_id_put(
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::Vorgang>,
 ) -> PutResponse {
-    // Authentication
-    if !matches!(claims.0, APIScope::Admin | APIScope::KeyAdder) {
-        debug!("Not authorized");
-        return PutResponse::Unauth;
-    }
-
     libvg::vorgang_id_put(api_impl.as_ref(), claims.1, &path_params, &body)
         .await
         .unwrap_or_else(|e| {
@@ -299,100 +268,18 @@ async fn vorgang_id_put(
 }
 #[cfg(test)]
 mod test {
-    use crate::testing::{TestSetup, authtesting};
+    use crate::testing::TestSetup;
     use axum::extract::{Path, State};
     use chrono::Utc;
-    use pazufa_backend_lib::api::auth::Claims;
     use pazufa_backend_lib::api::{
         DeleteResponse, GetSingleResponse, PutResponse, vorgang as libvg,
     };
     use pazufa_backend_lib::{PazufaServer, db};
-    use pazufa_models::params::{self, ApiIdPathParam, HeaderParams, XScraperId};
-    use pazufa_models::{self as models, APIScope};
+    use pazufa_models as models;
+    use pazufa_models::params::{self, ApiIdPathParam};
     use std::sync::Arc;
     use tracing_test::traced_test;
 
-    #[tokio::test]
-    async fn test_auth_vorgang_id_put() {
-        let mut scenario = TestSetup::new("test_auth_vorgang_id_put").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::vorgang_id_put(
-                hm,
-                axum::extract::Path(params::ApiIdPathParam {
-                    api_id: uuid::Uuid::nil(),
-                }),
-                axum::extract::State(server),
-                axum::Json(models::Vorgang::default()),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::PutResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-    #[tokio::test]
-    async fn test_auth_vorgang_delete() {
-        let mut scenario = TestSetup::new("test_auth_vorgang_delete").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |api_key, server| async {
-            super::vorgang_delete(
-                api_key,
-                axum::extract::Path(params::ApiIdPathParam {
-                    api_id: uuid::Uuid::nil(),
-                }),
-                axum::extract::State(server),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::DeleteResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-    #[tokio::test]
-    async fn test_auth_vorgang_put() {
-        let mut scenario = TestSetup::new("test_auth_vorgang_put").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |api_key, server| async {
-            super::vorgang_put(
-                api_key,
-                HeaderParams(XScraperId(uuid::Uuid::nil())),
-                axum::extract::State(server),
-                axum::Json(models::Vorgang::default()),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin, APIScope::Collector],
-            call_closure,
-            pazufa_backend_lib::api::PutResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
     /// Minimal, track-valid Vorgang: exactly one `parl-initiativ` station in the given parliament.
     fn test_vorgang(
         api_id: uuid::Uuid,
@@ -473,41 +360,13 @@ mod test {
 
     async fn bulk_delete(
         server: &Arc<PazufaServer>,
-        scope: APIScope,
         qparams: params::VorgangQueryFilters,
     ) -> DeleteResponse {
         super::vorgang_bulk_delete(
-            Claims(scope, 1),
             axum::extract::Query(qparams),
             axum::extract::State(Arc::clone(server)),
         )
         .await
-    }
-
-    #[tokio::test]
-    async fn test_auth_vorgang_bulk_delete() {
-        let mut scenario = TestSetup::new("test_auth_vorgang_bulk_delete").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |api_key, server| async {
-            super::vorgang_bulk_delete(
-                api_key,
-                axum::extract::Query(params::VorgangQueryFilters::default()),
-                axum::extract::State(server),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::DeleteResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
     }
 
     /// Without filters the endpoint must not touch anything, however much data there is.
@@ -523,12 +382,7 @@ mod test {
         );
         put_vorgang(&server, &vorgang).await;
 
-        let response = bulk_delete(
-            &server,
-            APIScope::Admin,
-            params::VorgangQueryFilters::default(),
-        )
-        .await;
+        let response = bulk_delete(&server, params::VorgangQueryFilters::default()).await;
         assert!(matches!(response, DeleteResponse::Success));
         assert!(
             vorgang_exists(&server, vorgang.api_id).await,
@@ -571,7 +425,6 @@ mod test {
         // 1. filters that match nothing leave everything alone
         let response = bulk_delete(
             &server,
-            APIScope::KeyAdder,
             params::VorgangQueryFilters {
                 wp: Some(99),
                 ..Default::default()
@@ -590,7 +443,6 @@ mod test {
         // 2. delete by electoral period
         let response = bulk_delete(
             &server,
-            APIScope::Admin,
             params::VorgangQueryFilters {
                 wp: Some(20),
                 ..Default::default()
@@ -613,7 +465,6 @@ mod test {
         // 3. delete by parliament, which is a property of the stations, not of the Vorgang itself
         let response = bulk_delete(
             &server,
-            APIScope::Admin,
             params::VorgangQueryFilters {
                 p: Some(models::Parlament::By),
                 ..Default::default()
@@ -728,7 +579,6 @@ mod test {
     async fn test_single_vorgang_deletion_logged() {
         let mut scenario = TestSetup::new("test_vorgang_delete_tombstone_logging").await;
         let server = Arc::new(scenario.server.take().expect("expected a server value"));
-        let claim = APIScope::Admin;
         let bundestag_new_wp = test_vorgang(
             uuid::uuid!("b18bde64-c0ff-eeee-ff0c-deadbeef0021"),
             models::Vorgangstyp::BuZustimmungInibreg,
@@ -740,12 +590,7 @@ mod test {
             api_id: bundestag_new_wp.api_id,
         };
         assert_eq!(
-            super::vorgang_delete(
-                Claims(claim, 1),
-                Path(path_params),
-                State(Arc::clone(&server)),
-            )
-            .await,
+            super::vorgang_delete(Path(path_params), State(Arc::clone(&server)),).await,
             DeleteResponse::Success,
             "failed to delete"
         );
@@ -775,7 +620,6 @@ mod test {
     async fn test_single_vorgang_no_deletion_not_logged() {
         let mut scenario = TestSetup::new("test_vorgang_no_delete_tombstone_not_logging").await;
         let server = Arc::new(scenario.server.take().expect("expected a server value"));
-        let claim = APIScope::Admin;
         let bundestag_new_wp = test_vorgang(
             uuid::uuid!("b18bde64-c0ff-eeee-ff0c-deadbeef0021"),
             models::Vorgangstyp::BuZustimmungInibreg,
@@ -787,12 +631,7 @@ mod test {
             api_id: uuid::uuid!("b18bde64-c0ff-eeee-ff0c-deadbeef0022"),
         };
         assert_eq!(
-            super::vorgang_delete(
-                Claims(claim, 1),
-                Path(path_params),
-                State(Arc::clone(&server)),
-            )
-            .await,
+            super::vorgang_delete(Path(path_params), State(Arc::clone(&server)),).await,
             DeleteResponse::Success,
             "failed to delete"
         );
@@ -819,7 +658,6 @@ mod test {
     async fn test_vorgang_level_warn() {
         let mut scenario = TestSetup::new("test_vorgang_level_warn").await;
         let server = Arc::new(scenario.server.take().expect("expected a server value"));
-        let claim = APIScope::Admin;
 
         for _ in 1..server.config.tombstone_warn_limit {
             let bundestag_new_wp = test_vorgang(
@@ -833,12 +671,7 @@ mod test {
                 api_id: bundestag_new_wp.api_id,
             };
             assert_eq!(
-                super::vorgang_delete(
-                    Claims(claim, 1),
-                    Path(path_params),
-                    State(Arc::clone(&server)),
-                )
-                .await,
+                super::vorgang_delete(Path(path_params), State(Arc::clone(&server)),).await,
                 DeleteResponse::Success,
                 "failed to delete"
             );
@@ -855,12 +688,7 @@ mod test {
             api_id: bundestag_new_wp.api_id,
         };
         assert_eq!(
-            super::vorgang_delete(
-                Claims(claim, 1),
-                Path(path_params),
-                State(Arc::clone(&server)),
-            )
-            .await,
+            super::vorgang_delete(Path(path_params), State(Arc::clone(&server)),).await,
             DeleteResponse::Success,
             "failed to delete"
         );

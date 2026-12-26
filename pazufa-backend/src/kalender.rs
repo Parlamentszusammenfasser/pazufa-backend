@@ -7,8 +7,8 @@ use pazufa_backend_lib::api::auth::Claims;
 use pazufa_backend_lib::api::sitzung::{self as libsitz, get_sitzung_by_parameter};
 use pazufa_backend_lib::api::{ListingGetResponse, PutResponse, find_applicable_date_range};
 use pazufa_backend_lib::db::retrieve::SitzungFilterParameters;
+use pazufa_models as models;
 use pazufa_models::params::{self, HeaderParams, XScraperId};
-use pazufa_models::{self as models, APIScope};
 use std::sync::Arc;
 use tracing::{debug, instrument, warn};
 use utoipa::OpenApi;
@@ -31,7 +31,6 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     path = "/{parlament}/{datum}",
     description= "Collector interface for adding or updating sessions for a specific date and parliament. Completely replaces all sessions for the given date, with restrictions based on how far in the past the date is. Admin API keys can override the time restriction.",
     tags = ["Sitzung", "Collector-Schnittstellen"],
-    security(("apiKey" = [ "collector", "admin", "keyadder"])),
     params(
         params::KalDatePutPathParams,
         params::XScraperId
@@ -46,15 +45,6 @@ async fn kal_date_put(
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<Vec<models::Sitzung>>,
 ) -> PutResponse {
-    // Authentication
-
-    if !matches!(
-        claims.0,
-        APIScope::KeyAdder | APIScope::Admin | APIScope::Collector
-    ) {
-        return PutResponse::Unauth;
-    }
-
     match libsitz::kal_date_put(api_impl.as_ref(), &claims, &scraper_id, &path_params, &body).await
     {
         Ok(()) => PutResponse::Success,
@@ -237,45 +227,13 @@ async fn kal_get(
 #[cfg(test)]
 mod test {
     use crate::testing::{
-        TestClient, TestSetup, assert_filters, assert_paging_and_order, authtesting, rfc3339,
-        seed_sitzungen, test_sitzung, tomorrow, yesterday,
+        TestClient, TestSetup, assert_filters, assert_paging_and_order, rfc3339, seed_sitzungen,
+        test_sitzung, tomorrow, yesterday,
     };
     use chrono::Datelike;
-    use pazufa_models::params::{self, HeaderParams, XScraperId};
-    use pazufa_models::{self as models, APIScope};
+    use pazufa_models as models;
     use std::sync::Arc;
     use tracing_test::traced_test;
-
-    #[tokio::test]
-    async fn test_auth_kal_date_put() {
-        let mut scenario = TestSetup::new("test_auth_kal_date_put").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |api_key, server| async {
-            super::kal_date_put(
-                api_key,
-                HeaderParams(XScraperId(uuid::Uuid::nil())),
-                axum::extract::Path(params::KalDatePutPathParams {
-                    parlament: pazufa_models::Parlament::Bt,
-                    datum: chrono::Utc::now().date_naive(),
-                }),
-                axum::extract::State(server),
-                axum::Json(vec![]),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::Collector, APIScope::Admin, APIScope::KeyAdder],
-            call_closure,
-            pazufa_backend_lib::api::PutResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
 
     #[tokio::test]
     #[traced_test]

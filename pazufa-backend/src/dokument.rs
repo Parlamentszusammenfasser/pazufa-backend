@@ -10,7 +10,7 @@ use pazufa_backend_lib::api::{
 };
 use pazufa_models::{
     self as models,
-    enumerations::{APIScope, DokumentFormat, Mime},
+    enumerations::{DokumentFormat, Mime},
     params,
 };
 use std::sync::Arc;
@@ -22,7 +22,7 @@ use utoipa_axum::routes;
 #[derive(OpenApi)]
 #[openapi(
     paths(dokument_delete_id, dokument_put_id, dokument_get_by_id),
-    components(schemas(DokumentFormat, Mime))
+    components(schemas(DokumentFormat, Mime, models::FTMDokumentPages))
 )]
 pub(super) struct DokumentApi;
 
@@ -42,21 +42,13 @@ pub(super) fn router() -> OpenApiRouter<Arc<PazufaServer>> {
     path = "/{api_id}",
     description = "Administrative endpoint to remove a document from the system. This operation cannot be undone and may affect other resources referencing this document.",
     tags = ["Miscellaneous", "Data-Administration"],
-    security(("apiKey" = [  "admin", "keyadder"])),
     params(params::ApiIdPathParam),
     responses(DeleteResponse)
 )]
 async fn dokument_delete_id(
-    claims: Claims,
     Path(path_params): Path<params::ApiIdPathParam>,
     State(api_impl): State<Arc<PazufaServer>>,
 ) -> DeleteResponse {
-    // Authentication
-
-    if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        debug!("Not authorized");
-        return DeleteResponse::Unauth;
-    }
     async fn run(api_impl: Arc<PazufaServer>, path_params: params::ApiIdPathParam) -> Result<()> {
         let mut tx = api_impl
             .sqlx_db
@@ -94,7 +86,6 @@ async fn dokument_delete_id(
     description = "Administrative endpoint to upload or update documents for future reference. Creates a new document with the specified ID or replaces an existing one.",
     tags = ["Miscellaneous", "Data-Administration"],
     params(params::ApiIdPathParam),
-    security(("apiKey" = ["admin", "keyadder"])),
     request_body = models::Dokument,
     responses(PutResponse)
 )]
@@ -105,12 +96,6 @@ async fn dokument_put_id(
     State(api_impl): State<Arc<PazufaServer>>,
     Json(body): Json<models::Dokument>,
 ) -> PutResponse {
-    // Authentication
-    if !matches!(claims.0, APIScope::KeyAdder | APIScope::Admin) {
-        debug!("Not authorized");
-        return PutResponse::Unauth;
-    }
-
     libmisca::dokument_put_id(api_impl.as_ref(), claims.1, &path_params, &body)
         .await
         .unwrap_or_else(|e| {
@@ -222,15 +207,15 @@ async fn dokument_get_by_id(
 
 #[cfg(test)]
 mod test {
-    use crate::testing::{TestSetup, authtesting};
+    use crate::testing::TestSetup;
     use axum::extract::{Path, Query, State};
     use axum::http::Uri;
     use chrono::{DateTime, Utc};
     use pazufa_backend_lib::api::auth::Claims;
     use pazufa_backend_lib::api::{DeleteResponse, PutResponse};
     use pazufa_models::enumerations::DokumentFormat;
+    use pazufa_models::params;
     use pazufa_models::params::ApiIdPathParam;
-    use pazufa_models::{self as models, params};
     use pazufa_models::{APIScope, Dokument};
     use std::sync::Arc;
     use tracing_test::traced_test;
@@ -268,62 +253,6 @@ mod test {
         );
     }
 
-    #[tokio::test]
-    async fn test_dokument_put() {
-        let mut scenario = TestSetup::new("test_dok_put_id_auth").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::dokument_put_id(
-                hm,
-                axum::extract::Path(params::ApiIdPathParam {
-                    api_id: uuid::Uuid::nil(),
-                }),
-                axum::extract::State(server),
-                axum::Json(models::Dokument::default()),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::PutResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
-
-    #[tokio::test]
-    async fn test_dokument_delete() {
-        let mut scenario = TestSetup::new("test_dok_delete_auth").await;
-        let server = Arc::new(scenario.server.take().expect("Expected a server value"));
-
-        let call_closure = |hm, server| async {
-            super::dokument_delete_id(
-                hm,
-                axum::extract::Path(params::ApiIdPathParam {
-                    api_id: uuid::Uuid::nil(),
-                }),
-                axum::extract::State(server),
-            )
-            .await
-        };
-        authtesting(
-            Arc::clone(&server),
-            &[APIScope::KeyAdder, APIScope::Admin],
-            call_closure,
-            pazufa_backend_lib::api::DeleteResponse::Unauth,
-        )
-        .await;
-
-        let mut server = Arc::into_inner(server);
-        scenario.server = server.take();
-        scenario.teardown().await;
-    }
     fn test_dokument(id: Uuid) -> Dokument {
         Dokument {
             api_id: Some(id),
@@ -368,12 +297,7 @@ mod test {
             api_id: new_dok.api_id.expect("test_dokument should set api id "),
         };
         assert_eq!(
-            super::dokument_delete_id(
-                Claims(claim, 1),
-                Path(path_params),
-                State(Arc::clone(&server)),
-            )
-            .await,
+            super::dokument_delete_id(Path(path_params), State(Arc::clone(&server)),).await,
             DeleteResponse::Success,
             "failed to delete"
         );
@@ -422,12 +346,7 @@ mod test {
             api_id: uuid::uuid!("b18bde64-c0ff-eeee-ff0c-deadbeef0022"),
         };
         assert_eq!(
-            super::dokument_delete_id(
-                Claims(claim, 1),
-                Path(path_params),
-                State(Arc::clone(&server)),
-            )
-            .await,
+            super::dokument_delete_id(Path(path_params), State(Arc::clone(&server)),).await,
             DeleteResponse::Success,
             "failed to delete"
         );
@@ -470,12 +389,7 @@ mod test {
             .await;
             assert_eq!(put_response, PutResponse::Success);
             assert_eq!(
-                super::dokument_delete_id(
-                    Claims(claim, 1),
-                    Path(path_params),
-                    State(Arc::clone(&server)),
-                )
-                .await,
+                super::dokument_delete_id(Path(path_params), State(Arc::clone(&server)),).await,
                 DeleteResponse::Success,
                 "failed to delete"
             );
@@ -496,12 +410,7 @@ mod test {
         .await;
         assert_eq!(put_response, PutResponse::Success);
         assert_eq!(
-            super::dokument_delete_id(
-                Claims(claim, 1),
-                Path(path_params),
-                State(Arc::clone(&server)),
-            )
-            .await,
+            super::dokument_delete_id(Path(path_params), State(Arc::clone(&server)),).await,
             DeleteResponse::Success,
             "failed to delete"
         );
