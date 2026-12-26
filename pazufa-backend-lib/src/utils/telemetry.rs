@@ -5,10 +5,7 @@ use axum::{
     middleware::Next,
     response::IntoResponse,
 };
-use opentelemetry::{
-    KeyValue, global,
-    metrics::{Counter, Histogram},
-};
+use opentelemetry::{KeyValue, global, metrics::Histogram};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::{
     ExporterBuildError, LogExporter, MetricExporter, Protocol, WithExportConfig,
@@ -105,7 +102,6 @@ impl TelemetryGuard {
 
 #[derive(Clone)]
 pub struct HttpMetrics {
-    pub requests: Counter<u64>,
     pub duration_seconds: Histogram<f64>,
 }
 
@@ -113,18 +109,11 @@ impl HttpMetrics {
     #[must_use]
     pub fn new() -> Self {
         let meter = global::meter("http");
-        let requests = meter
-            .u64_counter("http.server.requests")
-            .with_description("Total HTTP requests")
-            .build();
         let duration_seconds = meter
             .f64_histogram("http.server.duration_seconds")
             .with_unit("s")
             .build();
-        Self {
-            requests,
-            duration_seconds,
-        }
+        Self { duration_seconds }
     }
 }
 
@@ -156,7 +145,6 @@ pub async fn record_http_metrics(
         KeyValue::new("http.response.status_code", status),
     ];
 
-    metrics.requests.add(1, &attrs);
     metrics.duration_seconds.record(elapsed, &attrs);
 
     response
