@@ -3,7 +3,7 @@ use anyhow::Result;
 use elasticsearch::http::response::Response;
 use elasticsearch::{BulkOperation, BulkOperations, BulkParts, Elasticsearch};
 use pazufa_backend_lib::db::retrieve;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, PgTransaction};
 use std::sync::Arc;
 use tokio::sync::mpsc::Receiver;
@@ -45,15 +45,66 @@ async fn send_batches<B: Serialize, T: Into<BulkOperation<B>>>(
         for op in ops {
             bulk_operations.push(op)?;
         }
-        if let Err(e) = es_client
+        let response = es_client
             .bulk(bulk_parts.clone())
             .body(vec![bulk_operations])
             .send()
             .await
             .and_then(Response::error_for_status_code)
-        {
-            warn!("Failed to send to elasticsearch: {e}");
-            return Err(e.into());
+            .inspect_err(|e| warn!("Failed to send to elasticsearch: {e}"))?;
+        log_rejected_items(&index_name, response).await?;
+    }
+    Ok(())
+}
+
+/// Logs the items Elasticsearch rejected. The bulk request still answers 200
+/// then, so their errors are only in the body.
+async fn log_rejected_items(index_name: &str, response: Response) -> Result<()> {
+    #[derive(Deserialize)]
+    struct BulkResponse {
+        errors: bool,
+        items: Vec<BulkItem>,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    enum BulkItem {
+        Index(ItemResult),
+        Create(ItemResult),
+        Update(ItemResult),
+        Delete(ItemResult),
+    }
+    #[derive(Deserialize)]
+    struct ItemResult {
+        #[serde(rename = "_id")]
+        id: String,
+        status: u16,
+        error: Option<ItemError>,
+    }
+    #[derive(Deserialize)]
+    struct ItemError {
+        #[serde(rename = "type")]
+        kind: String,
+        /// Left out by Elasticsearch when the error has no message.
+        reason: Option<String>,
+    }
+
+    let body: BulkResponse = response.json().await?;
+    if !body.errors {
+        return Ok(());
+    }
+    for item in body.items {
+        let (BulkItem::Index(item)
+        | BulkItem::Create(item)
+        | BulkItem::Update(item)
+        | BulkItem::Delete(item)) = item;
+        if let Some(error) = item.error {
+            warn!(
+                "Elasticsearch rejected {} in {index_name} ({}): {}: {}",
+                item.id,
+                item.status,
+                error.kind,
+                error.reason.as_deref().unwrap_or("no reason given")
+            );
         }
     }
     Ok(())
