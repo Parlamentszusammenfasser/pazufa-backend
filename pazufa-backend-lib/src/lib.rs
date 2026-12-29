@@ -154,6 +154,13 @@ pub struct Configuration {
         help = "Endpoint to which logs are sent over OTLP tonic. You probably want a otel-collector here to split the different streams to their respective handler."
     )]
     pub logs_otel_endpoint: Option<String>,
+    #[cfg(feature = "telemetry")]
+    #[arg(
+        long,
+        env = "PAZUFA_TRACES_OTEL_EXPORTER_OTLP_ENDPOINT",
+        help = "Endpoint to which TRACES are sent over OTLP protobuf. You probably want a otel-collector here to split the different streams to their respective handler."
+    )]
+    pub traces_otel_endpoint: Option<String>,
 }
 impl Configuration {
     pub const PUBLIC_URL_DEFAULT: &str = "http://localhost:80";

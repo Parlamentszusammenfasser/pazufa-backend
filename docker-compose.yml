@@ -169,7 +169,20 @@ services:
       - ./metrics/loki-config.yml:/etc/loki/local-config.yml:ro
     networks:
       - pazufa-network
-      
+
+  pazufa-tempo:
+    image: grafana/tempo:latest
+    command:
+      - "-config.file=/etc/tempo/tempo.yml"
+    ports:
+      - "4318:4318"
+      - "3200:3200"
+    restart: unless-stopped
+    volumes:
+      - ./metrics/tempo.yml:/etc/tempo/tempo.yml:ro
+    networks:
+      - pazufa-network
+        
   pazufa-backend-grafana:
     image: grafana/grafana:latest
     ports:
@@ -180,6 +193,7 @@ services:
     depends_on:
       - pazufa-prometheus
       - pazufa-loki
+      - pazufa-tempo
     restart: unless-stopped
     volumes:
       - grafana-data:/var/lib/grafana
@@ -212,6 +226,7 @@ services:
       PAZUFA_RO_DBPASS: "pazufa-ro-pass"
       PAZUFA_METRICS_OTEL_EXPORTER_OTLP_ENDPOINT: "http://pazufa-prometheus:9090/api/v1/otlp"
       PAZUFA_LOGS_OTEL_EXPORTER_OTLP_ENDPOINT: "http://pazufa-loki:3100/otlp/v1/logs"
+      PAZUFA_TRACES_OTEL_EXPORTER_OTLP_ENDPOINT: "http://pazufa-tempo:4318/v1/traces"
       #PUBLIC_URL: "http://localhost:8080"
 
 networks:

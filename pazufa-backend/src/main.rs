@@ -357,7 +357,7 @@ fn initialize_logging(config: &Configuration, telemetry_guard: &TelemetryGuard) 
         .with(tracing_subscriber::fmt::layer())
         .with(logging.error_layer())
         .with(logging.object_log_layer())
-        .with(telemetry_guard.logging_layer_bridge())
+        .with(telemetry_guard.tracing_layer_bridge())
         .init();
     logging
 }

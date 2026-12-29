@@ -5,15 +5,16 @@ use axum::{
     middleware::Next,
     response::IntoResponse,
 };
-use opentelemetry::{KeyValue, global, metrics::Histogram};
+use opentelemetry::{KeyValue, global, metrics::Histogram, trace::TracerProvider};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::{
-    ExporterBuildError, LogExporter, MetricExporter, Protocol, WithExportConfig,
+    ExporterBuildError, LogExporter, MetricExporter, Protocol, SpanExporter, WithExportConfig,
 };
 use opentelemetry_sdk::{
     Resource,
     logs::SdkLoggerProvider,
     metrics::{PeriodicReader, SdkMeterProvider},
+    trace::SdkTracerProvider,
 };
 use tokio::time::{Duration, Instant};
 use tracing::Subscriber;
@@ -22,6 +23,7 @@ use tracing_subscriber::{Layer, registry::LookupSpan};
 pub struct TelemetryGuard {
     _meter_provider: Option<SdkMeterProvider>,
     log_provider: Option<SdkLoggerProvider>,
+    trace_provider: Option<SdkTracerProvider>,
 }
 
 impl TelemetryGuard {
@@ -51,10 +53,32 @@ impl TelemetryGuard {
             None
         };
 
+        let trace_provider = if let Some(endpoint) = &config.traces_otel_endpoint {
+            Some(TelemetryGuard::trace_provider(endpoint, resource)?)
+        } else {
+            None
+        };
+
         Ok(TelemetryGuard {
             _meter_provider: meter_provider,
             log_provider,
+            trace_provider,
         })
+    }
+
+    fn trace_provider(
+        endpoint: &str,
+        resource: Resource,
+    ) -> Result<SdkTracerProvider, ExporterBuildError> {
+        let trace_exporter = SpanExporter::builder()
+            .with_http()
+            .with_protocol(Protocol::HttpBinary)
+            .with_endpoint(endpoint)
+            .build()?;
+        Ok(SdkTracerProvider::builder()
+            .with_batch_exporter(trace_exporter)
+            .with_resource(resource)
+            .build())
     }
 
     fn log_provider(
@@ -97,6 +121,16 @@ impl TelemetryGuard {
         self.log_provider
             .as_ref()
             .map(OpenTelemetryTracingBridge::new)
+    }
+
+    pub fn tracing_layer_bridge<S>(&self) -> Option<impl Layer<S> + Send + Sync>
+    where
+        S: Subscriber + for<'a> LookupSpan<'a> + Send + Sync,
+    {
+        self.trace_provider.as_ref().map(|provider| {
+            let tracer = provider.tracer("pazufa-trace");
+            tracing_opentelemetry::layer().with_tracer(tracer)
+        })
     }
 }
 

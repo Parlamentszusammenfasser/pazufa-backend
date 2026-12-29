@@ -57,8 +57,9 @@
           DATABASE_URL = "postgres://pazufa_pg:pazufa_pg@localhost:5432/pazufa";
           PAZUFA_KEYADDER_KEY = "pazufa-ABRAKADABRAHEXEN-DRACHENSCHUPPENHAARFAERBEMITTELVERORDNUNGSBLATTFASERSTRUKTURWASSERMINDESTAUFNAHMESTEMPELGESETZ1A6a3671b9";
           PAZUFA_PORT = "8080";
-          PAZUFA_METRICS_OTEL_EXPORTER_OTLP_ENDPOINT = "http://pazufa-prometheus:9090/api/v1/otlp/v1/metrics";
-          PAZUFA_LOGS_OTEL_EXPORTER_OTLP_ENDPOINT = "http://pazufa-loki:3100/otlp/v1/logs";
+          PAZUFA_METRICS_OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:9090/api/v1/otlp/v1/metrics";
+          PAZUFA_LOGS_OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:3100/otlp/v1/logs";
+          PAZUFA_TRACES_OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318/v1/traces";
           PAZUFA_RO_DBPASS = "pazufa-ro-pass";
           RUST_LOG = "warn,pazufa_backend=info";
 
