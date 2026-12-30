@@ -305,9 +305,9 @@ dependencies = [
 
 [[package]]
 name = "brotli-decompressor"
-version = "6.4.2"
+version = "6.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2"
+checksum = "0f5c13ab408e307771bbe8d2f0f038907e314ffc443a099f0226c664ce99dd79"
 dependencies = [
  "alloc-no-stdlib",
  "alloc-stdlib",
@@ -342,9 +342,9 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cc"
-version = "1.16.0"
+version = "1.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4"
+checksum = "355a626255fbe048b67062f9259b69c73477cf818a1e6a2d106bc5a02759bf6d"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -406,7 +406,7 @@ version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c2ac992a16c441fd881327203b5b59a06e23c359acbd7d7558db7f761711205"
 dependencies = [
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
 ]
 
 [[package]]
@@ -813,9 +813,9 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.18"
+version = "0.1.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+checksum = "0d1b9ec354a411fa7d951de8ee54c378126d56a67bb89840242de8472ee9322c"
 
 [[package]]
 name = "flate2"
@@ -938,7 +938,7 @@ checksum = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1906,7 +1906,7 @@ dependencies = [
  "futures-sink",
  "js-sys",
  "pin-project-lite",
- "thiserror 2.0.21",
+ "thiserror 2.0.32",
  "tracing",
 ]
 
@@ -1932,7 +1932,7 @@ dependencies = [
  "bytes",
  "http",
  "opentelemetry",
- "reqwest 0.13.5",
+ "reqwest 0.13.6",
 ]
 
 [[package]]
@@ -1948,8 +1948,8 @@ dependencies = [
  "opentelemetry-proto",
  "opentelemetry_sdk",
  "prost",
- "reqwest 0.13.5",
- "thiserror 2.0.21",
+ "reqwest 0.13.6",
+ "thiserror 2.0.32",
 ]
 
 [[package]]
@@ -1976,7 +1976,7 @@ dependencies = [
  "percent-encoding",
  "portable-atomic",
  "rand 0.9.5",
- "thiserror 2.0.21",
+ "thiserror 2.0.32",
 ]
 
 [[package]]
@@ -2075,6 +2075,7 @@ dependencies = [
  "sha256",
  "snafu",
  "sqlx",
+ "strum_macros",
  "tokio",
  "tracing",
  "tracing-opentelemetry",
@@ -2465,9 +2466,9 @@ dependencies = [
 
 [[package]]
 name = "reqwest"
-version = "0.13.5"
+version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
+checksum = "0e0653e9e1f72c9407e6ce9b60f1b71b1a8a1d73ad6ba82a8060205ac785ebe6"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2486,7 +2487,7 @@ dependencies = [
  "sync_wrapper",
  "tokio",
  "tower",
- "tower-http 0.6.11",
+ "tower-http 0.7.1",
  "tower-service",
  "url",
  "wasm-bindgen",
@@ -2937,7 +2938,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "smallvec",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -2979,7 +2980,7 @@ dependencies = [
  "sqlx-postgres",
  "sqlx-sqlite",
  "syn 2.0.119",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "tokio",
  "url",
 ]
@@ -3007,7 +3008,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.3",
  "sqlx-core",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "tracing",
  "uuid",
 ]
@@ -3043,7 +3044,7 @@ dependencies = [
  "smallvec",
  "sqlx-core",
  "stringprep",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "tracing",
  "uuid",
  "whoami",
@@ -3069,7 +3070,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "sqlx-core",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "tracing",
  "url",
  "uuid",
@@ -3121,6 +3122,18 @@ name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
+
+[[package]]
+name = "strum_macros"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab85eea0270ee17587ed4156089e10b9e6880ee688791d45a905f5b1ca36f664"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "subtle"
@@ -3203,11 +3216,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.30"
+version = "2.0.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e72bd5725cd8a3a56d81a92de131c7ee547b4197a9936e3002faa58f2ab4fbf9"
+checksum = "9e8694ddce8283bcba300341399ee0ec1700ca7765170f9b03f85e5ec829a35c"
 dependencies = [
- "thiserror-impl 2.0.30",
+ "thiserror-impl 2.0.32",
 ]
 
 [[package]]
@@ -3223,9 +3236,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.30"
+version = "2.0.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ae202eebd806adbad2b4f062a93543f8994f95f6fb710b3a6a57b4b1a3f6b38"
+checksum = "dfb610aeb9fc84e5366be6490386efb0ea1525a3a194ddb143c6b2bfe6478a79"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3471,6 +3484,7 @@ dependencies = [
  "bitflags",
  "bytes",
  "futures-core",
+ "futures-util",
  "http",
  "http-body",
  "http-body-util",
@@ -3478,8 +3492,10 @@ dependencies = [
  "pin-project-lite",
  "tokio",
  "tokio-util",
+ "tower",
  "tower-layer",
  "tower-service",
+ "url",
 ]
 
 [[package]]
@@ -3505,7 +3521,7 @@ dependencies = [
  "governor",
  "http",
  "pin-project",
- "thiserror 2.0.30",
+ "thiserror 2.0.32",
  "tonic",
  "tower",
  "tracing",

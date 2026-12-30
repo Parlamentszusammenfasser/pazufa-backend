@@ -8,11 +8,13 @@
 )]
 
 use std::path::PathBuf;
-use tracing_subscriber::{Layer, registry::LookupSpan};
 
 pub const OBJLOG_TARGET: &str = "obj";
+use strum_macros::IntoStaticStr;
+use tracing::info;
+use tracing_subscriber::{Layer, registry::LookupSpan};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, IntoStaticStr)]
 pub enum Action {
     Delete,
     Update,
@@ -31,7 +33,7 @@ impl std::fmt::Display for Action {
         )
     }
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, IntoStaticStr)]
 pub enum LoggedObject {
     Vorgang,
     Station,
@@ -161,5 +163,56 @@ impl Logging {
         } else {
             Box::new(tracing_subscriber::layer::Identity::new())
         }
+    }
+}
+
+pub enum LogObjectLifecycleOptionalKeys<'a> {
+    ActionKey(&'a Action),
+    MatchStateKey(&'static str),
+    ApiIdDb(uuid::Uuid),
+    ScraperId(uuid::Uuid),
+}
+
+pub fn log_object_lifecycle(
+    object: &LoggedObject,
+    api_id: uuid::Uuid,
+    optional_keys: Vec<LogObjectLifecycleOptionalKeys>,
+) {
+    let mut action = None;
+    let mut match_state = None;
+    let mut api_id_db = None;
+    let mut scraper_id = None;
+    for optional in optional_keys {
+        match optional {
+            LogObjectLifecycleOptionalKeys::ActionKey(inner_action) => action = Some(inner_action),
+            LogObjectLifecycleOptionalKeys::MatchStateKey(description) => {
+                match_state = Some(description);
+            }
+            LogObjectLifecycleOptionalKeys::ApiIdDb(uuid) => api_id_db = Some(uuid),
+            LogObjectLifecycleOptionalKeys::ScraperId(uuid) => scraper_id = Some(uuid),
+        }
+    }
+    info!(
+    target: "obj",
+    object = %object,
+    action = %&action.map_or("none",std::convert::Into::into),
+    match_state = %&match_state.unwrap_or("none"),
+    api_id_in = %api_id,
+    api_id_db = %api_id_db.unwrap_or_default(),
+    scraper_id = %scraper_id.unwrap_or_default()
+    );
+    #[cfg(feature = "telemetry")]
+    {
+        use crate::utils::telemetry::object_lifecycle_counter;
+        use opentelemetry::KeyValue;
+
+        fn key_value_from_into_string<T: Into<&'static str>>(key: &'static str, o: T) -> KeyValue {
+            KeyValue::new(key, o.into())
+        }
+        let mut attributes_list = vec![key_value_from_into_string("object", object)];
+        attributes_list.extend(action.map(|a| key_value_from_into_string("action", a)));
+        attributes_list.extend(match_state.map(|a| key_value_from_into_string("match_state", a)));
+
+        object_lifecycle_counter().add(1, &attributes_list);
     }
 }

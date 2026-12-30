@@ -7,7 +7,7 @@ use axum::{extract::DefaultBodyLimit, http::Method, middleware, routing::get};
 use clap::Parser;
 use pazufa_backend_lib::Configuration;
 use pazufa_backend_lib::api::PazufaServer;
-use pazufa_backend_lib::utils::telemetry::{HttpMetrics, TelemetryGuard, record_http_metrics};
+use pazufa_backend_lib::utils::telemetry::{HttpMetrics, TelemetryProviders, record_http_metrics};
 use pazufa_backend_lib::utils::{shutdown_signal, tracing::Logging};
 use pazufa_models::auth::{APIKey, Argon2KeyGenerator, generate_salt};
 use sqlx::{PgTransaction, SqlSafeStr};
@@ -345,7 +345,7 @@ fn api_routes() -> Result<(axum::Router<Arc<PazufaServer>>, utoipa::openapi::Ope
     Ok((router, api))
 }
 
-fn initialize_logging(config: &Configuration, telemetry_guard: &TelemetryGuard) -> Logging {
+fn initialize_logging(config: &Configuration, telemetry_guard: &TelemetryProviders) -> Logging {
     let logging = Logging::new(
         config.error_log_path.clone().into(),
         config.object_log_path.as_ref().map(Into::into),
@@ -396,7 +396,7 @@ async fn main() -> Result<()> {
     let config = Configuration::parse();
     early_exits(&config)?;
 
-    let telemetry_guard = TelemetryGuard::new(&config)?;
+    let telemetry_guard = TelemetryProviders::new(&config)?;
 
     let logging = initialize_logging(&config, &telemetry_guard);
     tracing::debug!("Logging initialized");

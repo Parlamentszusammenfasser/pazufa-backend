@@ -1,11 +1,10 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
 use crate::db::merge::execute;
-use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
+use crate::utils::tracing::{Action, LogObjectLifecycleOptionalKeys, LoggedObject};
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
 use sqlx::PgTransaction;
-use tracing::info;
 use uuid::Uuid;
 
 /// Inserts a full Sitzung object into the database as new object
@@ -97,12 +96,13 @@ pub async fn insert_sitzung(
     )
     .execute(&mut **tx)
     .await?;
-    info!(
-    target: OBJLOG_TARGET,
-    action = %Action::Create,
-    object = %LoggedObject::Sitzung,
-    api_id = %api_id,
-    scraper_id = %scraper_id
+    crate::utils::tracing::log_object_lifecycle(
+        &LoggedObject::Sitzung,
+        api_id,
+        vec![
+            LogObjectLifecycleOptionalKeys::ActionKey(&Action::Create),
+            LogObjectLifecycleOptionalKeys::ScraperId(scraper_id),
+        ],
     );
     Ok(id)
 }

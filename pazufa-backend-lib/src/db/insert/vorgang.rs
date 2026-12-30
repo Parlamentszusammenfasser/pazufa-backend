@@ -1,11 +1,11 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
 use crate::db::merge::execute;
-use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
+use crate::utils::tracing::{Action, LogObjectLifecycleOptionalKeys, LoggedObject};
 use crate::{PazufaServer, Result};
 use pazufa_models::{self as models, Zusammenfassungstupel};
 use sqlx::PgTransaction;
-use tracing::{debug, info, trace};
+use tracing::{debug, trace};
 use uuid::Uuid;
 
 /// updates and cycles the records of which scraper touched which vorgang
@@ -318,12 +318,13 @@ pub async fn insert(
     insert_zusammenf_for_vorgang(vg_id, &vg.zusammenfassung, tx).await?;
 
     debug!(api_id = %vg_id, "Vorgang Insertion Successful");
-    info!(
-    target: OBJLOG_TARGET,
-    action = %Action::Create,
-    object = %LoggedObject::Vorgang,
-    api_id = %vg.api_id,
-    scraper_id = %scraper_id
+    crate::utils::tracing::log_object_lifecycle(
+        &LoggedObject::Vorgang,
+        vg.api_id,
+        vec![
+            LogObjectLifecycleOptionalKeys::ActionKey(&Action::Create),
+            LogObjectLifecycleOptionalKeys::ScraperId(scraper_id),
+        ],
     );
     Ok(vg_id)
 }
@@ -413,12 +414,13 @@ pub async fn insert_station(
     // schlagworte, inserted on a vorgang level, see #54 for details
     insert_schlagworte_of_vorgang(vg_id, &stat.schlagworte, tx).await?;
 
-    info!(
-    target: OBJLOG_TARGET,
-    action = %Action::Create,
-    object = %LoggedObject::Station,
-    api_id = ?sapi,
-    scraper_id = %scraper_id
+    crate::utils::tracing::log_object_lifecycle(
+        &LoggedObject::Station,
+        sapi,
+        vec![
+            LogObjectLifecycleOptionalKeys::ActionKey(&Action::Create),
+            LogObjectLifecycleOptionalKeys::ScraperId(scraper_id),
+        ],
     );
     Ok(stat_id)
 }

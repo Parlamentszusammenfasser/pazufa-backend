@@ -1,11 +1,10 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
-use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
+use crate::utils::tracing::{Action, LogObjectLifecycleOptionalKeys, LoggedObject};
 use crate::{PazufaServer, Result};
 use pazufa_models as models;
 use pazufa_models::enumerations::{HashStrategy, Mime};
 use sqlx::PgTransaction;
-use tracing::info;
 use uuid::Uuid;
 
 async fn insert_hashes_of_dok(
@@ -181,12 +180,13 @@ pub async fn insert_dokument(
     )
     .execute(&mut **tx)
     .await?;
-    info!(
-    target: OBJLOG_TARGET,
-    action = %Action::Create,
-    object = %LoggedObject::Dokument,
-    api_id = ?dapi,
-    scraper_id = %scraper_id
+    crate::utils::tracing::log_object_lifecycle(
+        &LoggedObject::Dokument,
+        dapi,
+        vec![
+            LogObjectLifecycleOptionalKeys::ActionKey(&Action::Create),
+            LogObjectLifecycleOptionalKeys::ScraperId(scraper_id),
+        ],
     );
     Ok(did)
 }

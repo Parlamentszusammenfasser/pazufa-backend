@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use crate::Configuration;
 use axum::{
     extract::{MatchedPath, Request, State},
@@ -5,7 +7,11 @@ use axum::{
     middleware::Next,
     response::IntoResponse,
 };
-use opentelemetry::{KeyValue, global, metrics::Histogram, trace::TracerProvider};
+use opentelemetry::{
+    KeyValue, global,
+    metrics::{Counter, Histogram},
+    trace::TracerProvider,
+};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::{
     ExporterBuildError, LogExporter, MetricExporter, Protocol, SpanExporter, WithExportConfig,
@@ -20,13 +26,13 @@ use tokio::time::{Duration, Instant};
 use tracing::Subscriber;
 use tracing_subscriber::{Layer, registry::LookupSpan};
 
-pub struct TelemetryGuard {
-    _meter_provider: Option<SdkMeterProvider>,
-    log_provider: Option<SdkLoggerProvider>,
-    trace_provider: Option<SdkTracerProvider>,
+pub struct TelemetryProviders {
+    _meter: Option<SdkMeterProvider>,
+    log: Option<SdkLoggerProvider>,
+    trace: Option<SdkTracerProvider>,
 }
 
-impl TelemetryGuard {
+impl TelemetryProviders {
     ///
     /// # Errors
     /// `config.otel_endpoint = None` unset in config
@@ -36,11 +42,8 @@ impl TelemetryGuard {
             .with_service_name("pazufa-backend")
             .build();
         let meter_provider = if let Some(endpoint) = &config.metrics_otel_endpoint {
-            let provider = TelemetryGuard::meter_provider(
-                endpoint,
-                config.metrics_send_interval,
-                resource.clone(),
-            )?;
+            let provider =
+                Self::meter_provider(endpoint, config.metrics_send_interval, resource.clone())?;
             global::set_meter_provider(provider.clone());
             Some(provider)
         } else {
@@ -48,21 +51,21 @@ impl TelemetryGuard {
         };
 
         let log_provider = if let Some(endpoint) = &config.logs_otel_endpoint {
-            Some(TelemetryGuard::log_provider(endpoint, resource.clone())?)
+            Some(Self::log_provider(endpoint, resource.clone())?)
         } else {
             None
         };
 
         let trace_provider = if let Some(endpoint) = &config.traces_otel_endpoint {
-            Some(TelemetryGuard::trace_provider(endpoint, resource)?)
+            Some(Self::trace_provider(endpoint, resource)?)
         } else {
             None
         };
 
-        Ok(TelemetryGuard {
-            _meter_provider: meter_provider,
-            log_provider,
-            trace_provider,
+        Ok(Self {
+            _meter: meter_provider,
+            log: log_provider,
+            trace: trace_provider,
         })
     }
 
@@ -118,20 +121,29 @@ impl TelemetryGuard {
     where
         S: Subscriber + for<'a> LookupSpan<'a>,
     {
-        self.log_provider
-            .as_ref()
-            .map(OpenTelemetryTracingBridge::new)
+        self.log.as_ref().map(OpenTelemetryTracingBridge::new)
     }
 
+    #[must_use]
     pub fn tracing_layer_bridge<S>(&self) -> Option<impl Layer<S> + Send + Sync>
     where
         S: Subscriber + for<'a> LookupSpan<'a> + Send + Sync,
     {
-        self.trace_provider.as_ref().map(|provider| {
+        self.trace.as_ref().map(|provider| {
             let tracer = provider.tracer("pazufa-trace");
             tracing_opentelemetry::layer().with_tracer(tracer)
         })
     }
+}
+
+pub fn object_lifecycle_counter() -> &'static Counter<u64> {
+    static COUNTER: OnceLock<Counter<u64>> = OnceLock::new();
+    COUNTER.get_or_init(|| {
+        global::meter("object_lifecyle")
+            .u64_counter("objects.action")
+            .with_description("Total number of actions that were done to objects")
+            .build()
+    })
 }
 
 #[derive(Clone)]

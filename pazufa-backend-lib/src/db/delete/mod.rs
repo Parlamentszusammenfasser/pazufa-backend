@@ -1,7 +1,7 @@
 use crate::Result;
-use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
+use crate::utils::tracing::{Action, LogObjectLifecycleOptionalKeys, LoggedObject};
 use sqlx::PgExecutor;
-use tracing::{debug, info, instrument};
+use tracing::{debug, instrument};
 use uuid::Uuid;
 pub mod tombstone;
 
@@ -37,11 +37,10 @@ pub async fn delete_vorgang_by_api_id<'e, E: PgExecutor<'e>>(
         .execute(executor)
         .await?;
 
-    info!(
-    target: OBJLOG_TARGET,
-    action = %Action::Delete,
-    object = %LoggedObject::Vorgang,
-    api_id = %api_id,
+    crate::utils::tracing::log_object_lifecycle(
+        &LoggedObject::Vorgang,
+        api_id,
+        vec![LogObjectLifecycleOptionalKeys::ActionKey(&Action::Delete)],
     );
     Ok(())
 }
@@ -60,11 +59,10 @@ pub async fn bulk_delete_vorgang<'e, E: PgExecutor<'e>>(
     .fetch_all(executor)
     .await?;
     for api_id in api_ids {
-        info!(
-        target: OBJLOG_TARGET,
-        action = %Action::Delete,
-        object = %LoggedObject::Vorgang,
-        api_id = %api_id,
+        crate::utils::tracing::log_object_lifecycle(
+            &LoggedObject::Vorgang,
+            api_id,
+            vec![LogObjectLifecycleOptionalKeys::ActionKey(&Action::Delete)],
         );
     }
     Ok(())
@@ -80,11 +78,10 @@ pub async fn delete_sitzung_by_api_id<'e, E: PgExecutor<'e>>(
     sqlx::query!("DELETE FROM sitzung WHERE api_id = $1", api_id)
         .execute(executor)
         .await?;
-    info!(
-    target: OBJLOG_TARGET,
-    action = %Action::Delete,
-    object = %LoggedObject::Sitzung,
-    api_id = %api_id,
+    crate::utils::tracing::log_object_lifecycle(
+        &LoggedObject::Sitzung,
+        api_id,
+        vec![LogObjectLifecycleOptionalKeys::ActionKey(&Action::Delete)],
     );
     Ok(())
 }
@@ -100,11 +97,10 @@ pub async fn delete_dokument_by_api_id<'e, E: PgExecutor<'e>>(
     sqlx::query!("DELETE FROM dokument WHERE api_id = $1", api_id)
         .execute(executor)
         .await?;
-    info!(
-    target: OBJLOG_TARGET,
-    action = %Action::Delete,
-    object = %LoggedObject::Dokument,
-    api_id = %api_id,
+    crate::utils::tracing::log_object_lifecycle(
+        &LoggedObject::Dokument,
+        api_id,
+        vec![LogObjectLifecycleOptionalKeys::ActionKey(&Action::Delete)],
     );
     Ok(())
 }
