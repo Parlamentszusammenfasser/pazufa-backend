@@ -83,6 +83,9 @@ pub async fn vorgang_put(
                     DataValidationError::MalformedVorgang { reason } => {
                         Ok(PutResponse::BadReq(reason.clone()))
                     }
+                    DataValidationError::PazufaModel { source } => {
+                        Ok(PutResponse::BadReq(source.to_string()))
+                    }
                     _ => Err(e),
                 },
                 PazufaError::Database { source } => match &(**source) {
@@ -1012,6 +1015,46 @@ pub(crate) mod test_failed_irl_scenarios {
         let mut output_sw = retr_vorgang.schlagworte.clone();
         output_sw.sort();
         assert_eq!(schlagworte, output_sw);
+
+        scenario.teardown().await;
+    }
+    #[tokio::test]
+    async fn tvfail_is_badrequest() {
+        let scenario = TestSetup::new("tvfail_is_bad_req").await;
+        let time = chrono::Utc::now();
+        let vorgang = models::Vorgang {
+            stationen: vec![
+                models::Station {
+                    typ: models::Stationstyp::PostparlGsblt,
+                    zp_start: time.checked_add_days(chrono::Days::new(1)).expect(""),
+                    ..generate::default_station()
+                },
+                models::Station {
+                    typ: models::Stationstyp::ParlInitiativ,
+                    zp_start: time.checked_add_days(chrono::Days::new(2)).expect(""),
+                    ..generate::default_station()
+                },
+            ],
+            ..generate::default_vorgang()
+        };
+        let rsp = super::vorgang_put(
+            &scenario.server,
+            1,
+            &params::XScraperId(uuid!("0ca3f98f-e18a-4549-a0ff-7616892e19e5")),
+            &vorgang,
+        )
+        .await;
+        assert!(matches!(rsp, Ok(api::PutResponse::BadReq(_))));
+        let rsp_force = super::vorgang_id_put(
+            &scenario.server,
+            1,
+            &params::ApiIdPathParam {
+                api_id: vorgang.api_id,
+            },
+            &vorgang,
+        )
+        .await;
+        assert!(matches!(rsp_force, Ok(api::PutResponse::BadReq(_))));
 
         scenario.teardown().await;
     }
