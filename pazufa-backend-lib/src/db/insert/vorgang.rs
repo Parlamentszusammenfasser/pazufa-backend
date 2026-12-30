@@ -1,12 +1,11 @@
 use super::KeyIndex;
 use crate::db::gen_identifier;
 use crate::db::merge::execute;
-use crate::error::DataValidationError;
 use crate::utils::tracing::{Action, LoggedObject, OBJLOG_TARGET};
 use crate::{PazufaServer, Result};
 use pazufa_models::{self as models, Zusammenfassungstupel};
 use sqlx::PgTransaction;
-use tracing::{debug, info};
+use tracing::{debug, info, trace};
 use uuid::Uuid;
 
 /// updates and cycles the records of which scraper touched which vorgang
@@ -59,11 +58,11 @@ async fn insert_stations_for_vg(
     server: &PazufaServer,
 ) -> Result<()> {
     let mut stat_ids = vec![];
-    tracing::debug!("Vorgang has {} stations", stationen.len());
+    debug!("Vorgang has {} stations", stationen.len());
     let mut idx = 0usize;
     for stat in stationen {
         let stat_dbid = insert_station(stat, id, scraper_id, collector_key, tx, server).await?;
-        tracing::debug!("Station {idx} inserted ({stat_dbid})");
+        debug!("Station {idx} inserted ({stat_dbid})");
         idx = idx.saturating_add(1);
         stat_ids.push(stat_dbid);
     }
@@ -97,7 +96,7 @@ async fn insert_stations_for_vg(
     .execute(&mut **tx)
     .await?;
 
-    tracing::trace!("Inserted stations for {id}: {stat_ids:?}");
+    trace!("Inserted stations for {id}: {stat_ids:?}");
     Ok(())
 }
 async fn insert_lobbyregister_for_vg(
@@ -202,7 +201,7 @@ pub async fn insert_zusammenf_for_vorgang(
     )
     .execute(&mut **tx)
     .await?;
-    tracing::trace!("done");
+    trace!("done");
     Ok(())
 }
 /// Inserts a new Vorgang into the database.
@@ -217,7 +216,7 @@ pub async fn insert(
 ) -> Result<i32> {
     #[cfg(feature = "track-validation")]
     server.tracks.validate(vg)?;
-    tracing::trace!("Validation successful");
+    trace!("Validation successful");
 
     let obj = "vorgang";
     // master insert
@@ -341,19 +340,12 @@ pub async fn insert_station(
     srv: &PazufaServer,
 ) -> Result<i32> {
     // master insert
-    let sapi = stat.api_id.unwrap_or(gen_identifier(scraper_id));
-    tracing::trace!("Station has api id {sapi}");
-    if sqlx::query!("SELECT 1 as id FROM station WHERE api_id = $1", sapi)
-        .fetch_optional(&mut **tx)
-        .await?
-        .is_some()
-    {
-        return Err(DataValidationError::DuplicateApiId {
-            id: sapi,
-            object: "station".to_owned(),
-        }
-        .into());
-    }
+    let sapi = stat.api_id.unwrap_or_else(|| {
+        let id = gen_identifier(scraper_id);
+        debug!(api_id = %id, "station id was generated");
+        id
+    });
+    trace!(api_id = %sapi, "Station api id");
     let gr_id = super::insert_or_retrieve_gremium(&stat.gremium, tx).await?;
     let stat_id = sqlx::query_scalar!(
         "INSERT INTO station 
@@ -391,7 +383,7 @@ pub async fn insert_station(
 
     // assoziierte dokumente
     let mut did = vec![];
-    tracing::trace!("Station has {} docs", stat.dokumente.len());
+    trace!("Station has {} docs", stat.dokumente.len());
     for dokument in &stat.dokumente {
         did.push(execute::insert_or_merge_dok(dokument, scraper_id, collector_key, tx, srv).await?);
     }
@@ -406,7 +398,7 @@ pub async fn insert_station(
 
     // stellungnahmen
     let mut doks = Vec::with_capacity(stat.stellungnahmen.len());
-    tracing::trace!("Station has {} stln", doks.len());
+    trace!("Station has {} stln", doks.len());
     for stln in &stat.stellungnahmen {
         doks.push(execute::insert_or_merge_dok(stln, scraper_id, collector_key, tx, srv).await?);
     }
