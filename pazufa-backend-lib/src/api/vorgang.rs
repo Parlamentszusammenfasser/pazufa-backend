@@ -715,6 +715,10 @@ pub(crate) mod test_failed_irl_scenarios {
         "tests/scenarios/500_on_rel_station_merge.jsonl",
         sqlx_500_on_rel_station_merge
     );
+    irl_scenario!(
+        "tests/scenarios/issue286_ambiguous_document.jsonl",
+        issue286_ambiguous_document
+    );
     async fn insert(scenario: &TestSetup, vorgang: &models::Vorgang) -> super::PutResponse {
         super::vorgang_put(
             &scenario.server,

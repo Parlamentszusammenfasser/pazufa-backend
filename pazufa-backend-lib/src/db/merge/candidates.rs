@@ -253,7 +253,8 @@ pub(crate) async fn station_merge_candidates(
 /// `api_id_old` == `api_id_new` OR
 /// EXISTS(`(hash, hs)_old` == `(hash, hs)_new`) AND (`subdoc_id_old` == `subdoc_id_new`)
 /// OR
-/// (typ, drucksNr, `zp_referenz`~12h)_old == (typ, drucksnr, `zp_referenz`~12h)_new
+/// (typ, drucksNr, `zp_referenz`~12h, `subdoc_id`)_old ==
+/// (typ, drucksnr, `zp_referenz`~12h, `subdoc_id`)_new
 pub(crate) async fn dokument_merge_candidates(
     model: &models::Dokument,
     executor: impl sqlx::PgExecutor<'_>,
@@ -296,7 +297,9 @@ pub(crate) async fn dokument_merge_candidates(
         d.api_id = $4 OR
         (d.drucksnr = $5 AND dt.value = $6
             AND ($7 BETWEEN (d.zp_referenz-'12 hours'::interval) 
-            AND (d.zp_referenz+'12 hours'::interval)))",
+            AND (d.zp_referenz+'12 hours'::interval))
+            AND ( d.subdoc_id = $3 OR ( d.subdoc_id IS NULL AND $3 IS NULL ))
+        )",
         &hash_values[..],
         &hash_types[..],
         model.subdoc_id.map(i32::from),
