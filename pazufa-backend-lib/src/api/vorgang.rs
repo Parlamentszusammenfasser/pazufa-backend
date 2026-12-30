@@ -86,6 +86,9 @@ pub async fn vorgang_put(
                     DataValidationError::PazufaModel { source } => {
                         Ok(PutResponse::BadReq(source.to_string()))
                     }
+                    error @ DataValidationError::IncompleteDataSupplied { .. } => {
+                        Ok(PutResponse::BadReq(error.to_string()))
+                    }
                     _ => Err(e),
                 },
                 PazufaError::Database { source } => match &(**source) {
@@ -1055,6 +1058,30 @@ pub(crate) mod test_failed_irl_scenarios {
         )
         .await;
         assert!(matches!(rsp_force, Ok(api::PutResponse::BadReq(_))));
+
+        scenario.teardown().await;
+    }
+    #[tokio::test]
+    async fn unexpanded_docs_are_badreq() {
+        let scenario = TestSetup::new("unexpanded_docs_are_badreq").await;
+        let vorgang = models::Vorgang {
+            stationen: vec![models::Station {
+                typ: models::Stationstyp::ParlInitiativ,
+                dokumente: vec![models::DokumentOrApiId::ApiId(uuid!(
+                    "96b85346-007c-47c4-aab9-2ec9becc076c"
+                ))],
+                ..generate::default_station()
+            }],
+            ..generate::default_vorgang()
+        };
+        let rsp = super::vorgang_put(
+            &scenario.server,
+            1,
+            &params::XScraperId(uuid!("0ca3f98f-e18a-4549-a0ff-7616892e19e5")),
+            &vorgang,
+        )
+        .await;
+        assert!(matches!(rsp, Ok(api::PutResponse::BadReq(_))));
 
         scenario.teardown().await;
     }
