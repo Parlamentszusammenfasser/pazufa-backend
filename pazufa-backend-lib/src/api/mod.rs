@@ -205,7 +205,9 @@ impl<T: ToSchema + Sized + Sync + Send + Serialize + Debug + PartialEq> IntoResp
                     .description("Ok")
                     .content(
                         "application/json",
-                        ContentBuilder::new().schema(Some(T::schema())).build(),
+                        ContentBuilder::new()
+                            .schema(Some(Schema::Array(openapi::Array::new(T::schema()))))
+                            .build(),
                     ),
             )
             .response(
@@ -213,9 +215,7 @@ impl<T: ToSchema + Sized + Sync + Send + Serialize + Debug + PartialEq> IntoResp
                 ResponseBuilder::new()
                     .content(
                         "text/plain",
-                        ContentBuilder::new()
-                            .schema(Some(Schema::Array(openapi::Array::new(T::schema()))))
-                            .build(),
+                        ContentBuilder::new().schema(Some(String::schema())).build(),
                     )
                     .description("Error"),
             )
