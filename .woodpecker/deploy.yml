@@ -12,7 +12,7 @@ variables:
 
 labels:
   pazufa_scope: generic
-  performance: deploy
+  performance: high 
 
 steps:
   # Compiles both binaries once (through the shared `builder` stage) and
