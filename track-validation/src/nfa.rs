@@ -37,11 +37,11 @@ impl std::fmt::Debug for InputChar {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct State {
     transitions: BTreeMap<InputChar, Vec<usize>>,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct RegexNfa {
     states: Vec<State>,
 }

@@ -2,13 +2,24 @@ use crate::error::{Error, Result};
 use crate::{Parlament, Vorgangstyp};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
+use tracing::{debug, info, trace};
 use track_validation::Regex;
+
+#[derive(Deserialize, Debug)]
+#[serde(untagged)]
+enum Track {
+    Plain(String),
+    Complex {
+        track: String,
+        alias: Vec<crate::Vorgangstyp>,
+    },
+}
 
 #[derive(Deserialize)]
 struct RawTracks {
     version: String,
     stations: BTreeMap<char, crate::Stationstyp>,
-    tracks: BTreeMap<crate::Parlament, BTreeMap<crate::Vorgangstyp, String>>,
+    tracks: BTreeMap<crate::Parlament, BTreeMap<crate::Vorgangstyp, Track>>,
 }
 
 pub struct Tracks {
@@ -53,11 +64,17 @@ impl Tracks {
             .tracks
             .iter()
             .flat_map(|(parl, v)| {
-                v.iter().map(|(&vtyp, rx)| {
-                    ((*parl, vtyp), {
-                        tracing::trace!("parsing {rx}");
-                        Regex::new(rx).expect("Malformed tracks file")
-                    })
+                v.iter().flat_map(move |(&vtyp, track)| {
+                    let (rx, alias) = match track {
+                        Track::Plain(rx) => (rx, &[][..]),
+                        Track::Complex { track, alias } => (track, alias.as_slice()),
+                    };
+                    let rx = Regex::new(rx).expect("Malformed track");
+                    alias
+                        .iter()
+                        .copied()
+                        .chain(std::iter::once(vtyp))
+                        .map(move |t| ((*parl, t), rx.clone()))
                 })
             })
             .collect();
@@ -65,7 +82,7 @@ impl Tracks {
             .values()
             .map(Regex::estimated_mem_size)
             .sum::<usize>();
-        tracing::info!("Track automata take up roughly {automaton_sizes} Bytes");
+        info!("Track automata take up roughly {automaton_sizes} Bytes");
         let sm: BTreeMap<_, char> = rt.stations.iter().map(|(k, v)| (*v, *k)).collect();
         Self {
             version: rt.version,
@@ -97,26 +114,26 @@ impl Tracks {
         }
         let mut validation_errors = Vec::new();
         for p in parls {
-            tracing::trace!("now in parliament {p}");
+            trace!("now in parliament {p}");
             let regex = self.trackmap.get(&(p, vg.typ)).ok_or(
             Error::TrackValidation { error: format!("A vorgang of type {} is not specified for parliament {p}. If you believe this to be an error, open an issue: https://codeberg.org/PaZuFa/parlamentszusammenfasser/issues", vg.typ) }
             )?;
-            tracing::trace!("Tracks retrieved");
+            trace!("Tracks retrieved");
             let p_subvec: Vec<&crate::Station> = stations
                 .iter()
                 .filter(|x| x.gremium.parlament == p)
                 .copied()
                 .collect();
-            tracing::trace!("Subvec constructed");
+            trace!("Subvec constructed");
             let p_substr: String = p_subvec
                 .iter()
                 .map(|s| self.station_mapping[&s.typ])
                 .collect();
-            tracing::trace!("Substr constructed: {:?}", p_substr);
+            trace!("Substr constructed: {:?}", p_substr);
 
             // matching and checking
             let (matched, consumed) = regex.matches(&p_substr);
-            tracing::trace!("{:?} matched like so: {:?}", p_substr, (matched, consumed));
+            trace!("{:?} matched like so: {:?}", p_substr, (matched, consumed));
             if !matched {
                 let conflicts: Vec<_> =
                     regex.conflicting_elements(&p_subvec, |s| self.station_mapping[&s.typ]);
@@ -131,7 +148,7 @@ impl Tracks {
                     "The Vorgang with this station ordering: {station_ordering} has at least one station that is not adhering to the track for parliament {p} and vgtyp {}: {conflicts_str}",
                     vg.typ
                 );
-                tracing::debug!("{reason}");
+                debug!("{reason}");
                 validation_errors.push(reason);
             }
         }
@@ -158,7 +175,7 @@ impl Tracks {
                 let reason = format!(
                     "The Vorgang contains Stations from more than one legislative class (parliament) in it's body: {s_parls:?}, which invalidates it"
                 );
-                tracing::debug!("{reason}");
+                debug!("{reason}");
                 return Err(Error::TrackValidation { error: reason });
             }
         }

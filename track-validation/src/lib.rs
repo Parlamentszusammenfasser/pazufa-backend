@@ -42,6 +42,7 @@ impl Error for TrackValidationError {
     }
 }
 
+#[derive(Clone)]
 pub struct Regex {
     pub(crate) nfa: nfa::RegexNfa,
 }
